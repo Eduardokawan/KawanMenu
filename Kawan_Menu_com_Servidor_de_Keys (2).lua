@@ -1038,6 +1038,11 @@ end
 Settings.applyOne = function(item)
     local saved = Settings.savedOpts and Settings.savedOpts[item.key]
     if type(saved) ~= "table" or item.skip then return end
+    -- noclip nunca volta ligado ao abrir o menu (era isso que causava kick ao entrar)
+    if item.kind == "toggle" then
+        local k = string.lower(tostring(item.key or ""))
+        if string.find(k, "noclip", 1, true) or string.find(k, "atravessar paredes", 1, true) then return end
+    end
     pcall(function()
         if item.kind == "toggle" and item.keyEntry then
             local kc
@@ -1490,14 +1495,13 @@ P.Exclusivos = newPage("EXCLUSIVOS", "⭐")
 newCategory("Jogo")
 P.Players = newPage("Jogadores", "👥")
 P.Pvp = newPage("PvP", "⚔️")
+P.Carro = newPage("Carro", "🚗")
 P.Rp = newPage("Roleplay", "🎭")
 newCategory("Outros")
 P.Tools = newPage("Ferramentas", "🧰")
 P.Hud = newPage("HUD", "📊")
 P.Style = newPage("Estilo", "🎨")
 P.Settings = newPage("Ajustes", "⚙️")
-newCategory("Natal")
-P.Xmas = newPage("Natal & Ano Novo", "🎄")
 
 do
     local sub = P.Home:SubTab("📋 Resumo")
@@ -2038,6 +2042,8 @@ do
         Wallcheck = false, Teamcheck = false, Friendcheck = true,
         ShowFOV = false, FOV = 170, AimBodyPart = "Head",
         HitboxDebug = false,
+        MaxDistance = 1000, Priority = 1, Prediction = 0, Sticky = false,
+        IgnoreFF = false, ShowTarget = false,
     }
     Settings.aimCfg = aimCfg
     -- Cache de amigo por UserId (5s) pra não chamar IsFriendsWith toda frame, pra todo player.
@@ -2101,6 +2107,8 @@ do
         local humanoid = character and character:FindFirstChildOfClass("Humanoid")
         local part = getAimPart(character)
         if not humanoid or humanoid.Health <= 0 or not part then return false end
+        if aimCfg.IgnoreFF and character:FindFirstChildOfClass("ForceField") then return false end
+        if (part.Position - camera.CFrame.Position).Magnitude > aimCfg.MaxDistance then return false end
         local point, visible = camera:WorldToViewportPoint(part.Position)
         if not visible or point.Z <= 0 then return false end
         local center = Vector2.new(camera.ViewportSize.X / 2, camera.ViewportSize.Y / 2)
@@ -2115,20 +2123,43 @@ do
         end
         return true, part, distance
     end
+    -- Ponto de mira com previsão de movimento (ms de velocidade do alvo)
+    local function aimPoint(part)
+        local p = part.Position
+        if aimCfg.Prediction > 0 then
+            p = p + part.AssemblyLinearVelocity * (aimCfg.Prediction / 1000)
+        end
+        return p
+    end
+    -- Pontuação do alvo conforme a prioridade escolhida (menor vence)
+    local function aimScore(part, screenDist)
+        local pr = aimCfg.Priority
+        if pr == 2 then
+            local cam = workspace.CurrentCamera
+            return cam and (part.Position - cam.CFrame.Position).Magnitude or screenDist
+        elseif pr == 3 then
+            local hum = part.Parent and part.Parent:FindFirstChildOfClass("Humanoid")
+            return hum and hum.Health or screenDist
+        end
+        return screenDist
+    end
     RunService:BindToRenderStep("KawanMenuAimAssist", Enum.RenderPriority.Camera.Value + 1, function(dt)
         refreshAimCircle()
         if not aimCfg.Aimbot or (not aimHeld and not mobileAim) then return end
         local camera = workspace.CurrentCamera
         if not camera then return end
-        local bestPart, bestDistance
+        local bestPart, bestScore
         for _, target in ipairs(Players:GetPlayers()) do
             local valid, part, distance = validAimTarget(target, camera)
-            if valid and (not bestDistance or distance < bestDistance) then
-                bestPart, bestDistance = part, distance
+            if valid then
+                local score = aimScore(part, distance)
+                if not bestScore or score < bestScore then
+                    bestPart, bestScore = part, score
+                end
             end
         end
         if bestPart then
-            local goal = CFrame.lookAt(camera.CFrame.Position, bestPart.Position)
+            local goal = CFrame.lookAt(camera.CFrame.Position, aimPoint(bestPart))
             if aimCfg.SmoothAim then
                 local smooth = math.max(aimCfg.SmoothnessAimbot, 1)
                 camera.CFrame = camera.CFrame:Lerp(goal, 1 - math.exp(-dt * (60 / smooth)))
@@ -2155,7 +2186,20 @@ do
     aimCard:Slider("Tamanho do FOV", 50, 500, 170, function(v) aimCfg.FOV = v refreshAimCircle() end)
     aimCard:Dropdown("Parte do corpo:", {"Head", "Neck", "Chest", "Abdomen", "LeftArm", "RightArm", "LeftLeg", "RightLeg"}, 1,
         function(value) aimCfg.AimBodyPart = value end)
-    aimCard:Note("Aimbot move a câmera. Silent Aim redireciona raycast e mouse das armas dentro do FOV; precisa de executor com hookmetamethod.")
+    aimCard:Note("Aimbot move a câmera. Silent Aim redireciona raycast e mouse das armas dentro do FOV; precisa de executor com hookmetamethod. As opções novas de Silent Aim estão em Início > 🆕 Novas.")
+
+    -- Opções novas: ficam na aba Início
+    local novasSub = P.Home:SubTab("🆕 Novas")
+    Settings.novasSub = novasSub
+    local silentCard = novasSub:Card("🎯 Silent Aim e Aimbot", "🎯", 1)
+    silentCard:Dropdown("Prioridade de alvo:", {"Mais perto da mira", "Mais perto de você", "Menor vida"}, 1,
+        function(_, i) aimCfg.Priority = i end)
+    silentCard:Slider("Distância máxima do alvo (studs)", 50, 3000, 1000, function(v) aimCfg.MaxDistance = v end)
+    silentCard:Slider("Previsão de movimento (ms)", 0, 300, 0, function(v) aimCfg.Prediction = v end)
+    silentCard:Toggle("Alvo fixo (Silent Aim mantém o alvo até sair do FOV)", false, function(on) aimCfg.Sticky = on end)
+    silentCard:Toggle("Ignorar alvos com ForceField", false, function(on) aimCfg.IgnoreFF = on end)
+    silentCard:Toggle("Destacar alvo atual do Silent Aim", false, function(on) aimCfg.ShowTarget = on end)
+    silentCard:Note("Prioridade, distância máxima, previsão e ForceField valem para Aimbot e Silent Aim; alvo fixo e destaque são só do Silent Aim. Ligue o Silent Aim na aba PvP > Combate.")
 
     -- Configurações experimentais de armas: armazenadas pelo menu, sem alterar
     -- disparos de terceiros. Para efeito real, conecte-as ao código da arma.
@@ -2216,7 +2260,7 @@ do
                         if d <= weaponCfg.MagicBulletRange then score = d end
                     else
                         local ok, p, dist = validAimTarget(target, cam)
-                        if ok then score, part = dist, p end
+                        if ok then score, part = aimScore(p, dist), p end
                     end
                     if score and (not bestScore or score < bestScore) then
                         bestPart, bestScore = part, score
@@ -2228,6 +2272,13 @@ do
     end
 
     local lastPick, lastPickT = nil, 0
+    local stickyPart
+    local function stickyStillValid(cam)
+        if not stickyPart or not stickyPart.Parent then return false end
+        local owner = Players:GetPlayerFromCharacter(stickyPart.Parent)
+        if not owner then return false end
+        return (validAimTarget(owner, cam)) == true
+    end
     local function pickTarget()
         if not (aimCfg.SilentAim or weaponCfg.MagicBullet) then return nil end
         local now = os.clock()
@@ -2236,9 +2287,35 @@ do
         lastPick = nil
         if math.random(100) > combatExtra.HitChance then return nil end
         if weaponCfg.MagicBullet then lastPick = aimTargetFor("magic") end
-        if not lastPick and aimCfg.SilentAim then lastPick = aimTargetFor("fov") end
+        if not lastPick and aimCfg.SilentAim then
+            local cam = workspace.CurrentCamera
+            if aimCfg.Sticky and cam and stickyStillValid(cam) then
+                lastPick = stickyPart
+            else
+                lastPick = aimTargetFor("fov")
+                stickyPart = lastPick
+            end
+        end
         return lastPick
     end
+
+    -- Destaque do alvo atual do Silent Aim
+    local aimHl = new("Highlight", {Name = "KawanSilentTarget", FillTransparency = 1, OutlineColor = accent,
+        OutlineTransparency = 0, DepthMode = Enum.HighlightDepthMode.AlwaysOnTop}, workspace.CurrentCamera)
+    table.insert(accentHooks, function() aimHl.OutlineColor = accent end)
+    task.spawn(function()
+        while gui.Parent do
+            task.wait(0.1)
+            local t
+            local cam = workspace.CurrentCamera
+            if cam and aimHl.Parent ~= cam then aimHl.Parent = cam end
+            if aimCfg.ShowTarget and aimCfg.SilentAim and cam then
+                if aimCfg.Sticky and stickyStillValid(cam) then t = stickyPart else t = aimTargetFor("fov") end
+            end
+            aimHl.Adornee = t and t.Parent or nil
+        end
+    end)
+    gui.Destroying:Connect(function() pcall(function() aimHl:Destroy() end) end)
 
     if hasHook then
         local oldNamecall, oldIndex
@@ -2253,7 +2330,7 @@ do
                                 and dir.Magnitude > 20 and nearShooter(origin) then
                                 local part = pickTarget()
                                 if part then
-                                    return oldNamecall(self, origin, (part.Position - origin).Unit * dir.Magnitude, params)
+                                    return oldNamecall(self, origin, (aimPoint(part) - origin).Unit * dir.Magnitude, params)
                                 end
                             end
                         elseif method == "FindPartOnRay" or method == "FindPartOnRayWithIgnoreList"
@@ -2263,7 +2340,7 @@ do
                                 local part = pickTarget()
                                 if part then
                                     return oldNamecall(self,
-                                        Ray.new(ray.Origin, (part.Position - ray.Origin).Unit * ray.Direction.Magnitude),
+                                        Ray.new(ray.Origin, (aimPoint(part) - ray.Origin).Unit * ray.Direction.Magnitude),
                                         select(2, ...))
                                 end
                             end
@@ -2288,7 +2365,7 @@ do
                     and (aimCfg.SilentAim or weaponCfg.MagicBullet) and holdingTool() then
                     local part = pickTarget()
                     if part then
-                        if key == "Hit" then return CFrame.new(part.Position) end
+                        if key == "Hit" then return CFrame.new(aimPoint(part)) end
                         return part
                     end
                 end
@@ -4614,6 +4691,16 @@ do
         end)
     end
 
+    -- Ghosta todo o assembly físico do assento (rodas, chassi e peças soldadas), mesmo quando
+    -- o assento fica num sub-model e o Model mais próximo não cobre o carro inteiro.
+    local ghostAssemblyTimer = 0
+    local function ghostAssembly(seat)
+        if not seat then return end
+        local ok, parts = pcall(function() return seat:GetConnectedParts(true) end)
+        if not ok or not parts then return end
+        for _, part in ipairs(parts) do ghostPart(part) end
+    end
+
     local function applyGhostToCharacter(character)
         if not ghostEnabled or not character then return end
         ghostDescendants(character)
@@ -4626,6 +4713,7 @@ do
             local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
             local vehicle = hum and hum.SeatPart and (hum.SeatPart:FindFirstAncestorWhichIsA("Model") or hum.SeatPart.Parent)
             if vehicle then attachGhostVehicle(vehicle) end
+            ghostAssembly(hum and hum.SeatPart)
             notify("👻 Modo Fantasma ativado • funciona a pé e em veículos")
         else
             restoreGhost()
@@ -4651,8 +4739,14 @@ do
         if seat then
             local vehicle = seat:FindFirstAncestorWhichIsA("Model") or seat.Parent
             if vehicle then attachGhostVehicle(vehicle) end
+            ghostAssemblyTimer += dt
+            if ghostAssemblyTimer > 0.4 then
+                ghostAssemblyTimer = 0
+                ghostAssembly(seat)
+            end
         elseif ghostVehicleModel then
             detachGhostVehicle()
+            ghostAssemblyTimer = 0
         end
 
         if not seat and not hum.PlatformStand and hum.MoveDirection.Magnitude > 0.1 then
@@ -5497,333 +5591,6 @@ Settings.applyLook = function(color, bgIdx, instant)
     end
 end
 
-Settings.safe("Natal: enfeites, contagem, neve, luzes", function()
-    local XM = Settings.xmas
-    local sub = P.Xmas:SubTab("🎄 Enfeites")
-
-    local function christmasLeft()
-        local now = os.time()
-        local y = tonumber(os.date("%Y", now))
-        local target = os.time({year = y, month = 12, day = 25, hour = 0, min = 0, sec = 0})
-        if now >= target and now < target + 86400 then return 0, true end
-        if now >= target + 86400 then
-            target = os.time({year = y + 1, month = 12, day = 25, hour = 0, min = 0, sec = 0})
-        end
-        return target - now, false
-    end
-    local function fmtLeft(s)
-        s = math.max(0, math.floor(s))
-        return string.format("%dd %02dh %02dm %02ds", s // 86400, (s % 86400) // 3600, (s % 3600) // 60, s % 60)
-    end
-
-    local cd = sub:Card("Contagem para o Natal", "⏳", 1)
-    local cdInfo = cd:Info()
-    local hud = new("TextLabel", {Name = "KawanXmasHUD", AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(250, 26),
-        Position = UDim2.new(0.5, 0, 0, 12), BackgroundTransparency = 0.2, BorderSizePixel = 0, Visible = false,
-        TextColor3 = C.text, TextSize = 12, Font = Enum.Font.GothamBold}, gui)
-    bg(hud, "BackgroundColor3", "window")
-    corner(hud, 8)
-    track(stroke(hud, accent, 1, 0.5), "Color")
-    cd:Toggle("Mostrar contagem na tela", false, function(on) hud.Visible = on end)
-    task.spawn(function()
-        while gui.Parent do
-            local left, isDay = christmasLeft()
-            local txt = isDay and "🎄 Feliz Natal! 🎅" or ("🎄 Natal em " .. fmtLeft(left))
-            cdInfo.Text = txt
-            hud.Text = txt
-            task.wait(1)
-        end
-    end)
-
-    local orn = new("Frame", {Name = "XmasOrnaments", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
-        BorderSizePixel = 0, ZIndex = 44, Visible = false}, main)
-    local ornColors = {rgb(235, 64, 82), rgb(80, 230, 130), rgb(255, 205, 80), rgb(100, 170, 255), rgb(255, 120, 200), rgb(225, 235, 255)}
-    local xs = {236, 330, 452, 566, 650}
-    local baubles = {}
-    for i, x in ipairs(xs) do
-        local holder = new("Frame", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(x, 2),
-            Size = UDim2.fromOffset(12, 60), BackgroundTransparency = 1, BorderSizePixel = 0}, orn)
-        new("Frame", {Position = UDim2.fromOffset(5, 30), Size = UDim2.fromOffset(1, 8),
-            BackgroundColor3 = rgb(220, 220, 230), BorderSizePixel = 0}, holder)
-        local ball = new("Frame", {Position = UDim2.fromOffset(1, 38), Size = UDim2.fromOffset(10, 10),
-            BackgroundColor3 = ornColors[(i - 1) % #ornColors + 1], BorderSizePixel = 0}, holder)
-        new("UICorner", {CornerRadius = UDim.new(1, 0)}, ball)
-        baubles[i] = holder
-    end
-    local star = label(sidebar, {Size = UDim2.fromOffset(20, 20), Position = UDim2.new(1, -28, 0, 8), Text = "⭐",
-        TextSize = 14, ZIndex = 46, Visible = false})
-    local bow = label(topBar, {Size = UDim2.fromOffset(18, 18), Position = UDim2.new(1, -42, 0.5, -20), Text = "🎀",
-        TextSize = 13, ZIndex = 8, Visible = false})
-    local ornOn = false
-    local ornConn = RunService.Heartbeat:Connect(function()
-        if not ornOn or not main.Visible then return end
-        local t = os.clock()
-        for i, h in ipairs(baubles) do h.Rotation = math.sin(t * 1.6 + i) * 9 end
-        star.Rotation = math.sin(t * 2) * 12
-    end)
-    gui.Destroying:Connect(function() ornConn:Disconnect() end)
-    local ornCard = sub:Card("Enfeites do painel", "🎀", 2)
-    ornCard:Toggle("Bolas, estrela e laço", false, function(on)
-        ornOn = on
-        orn.Visible, star.Visible, bow.Visible = on, on, on
-    end)
-    ornCard:Note("Bolinhas balançando no topo, estrela na lateral e laço no botão fechar.")
-
-    local snow = sub:Card("Neve", "❄️", 1)
-    Settings.snowSliders = {}
-    Settings.snowSliders.count = snow:Slider("Quantidade de flocos", 0, 90, Settings.snowCount, function(v) Settings.snowCount = v end)
-    Settings.snowSliders.size = snow:Slider("Tamanho dos flocos (%)", 50, 200, math.floor(Settings.snowSize * 100), function(v)
-        Settings.snowSize = v / 100
-        if Settings.snowRefresh then Settings.snowRefresh() end
-    end)
-    Settings.snowSliders.wind = snow:Slider("Vento (esq. ← → dir.)", -60, 60, Settings.wind, function(v) Settings.wind = v end)
-    local snowColors = {
-        {"Branca", Color3.new(1, 1, 1)}, {"Azulada", rgb(190, 220, 255)},
-        {"Dourada", rgb(255, 225, 140)}, {"Rosa", rgb(255, 200, 225)},
-    }
-    local snowNames = {}
-    for _, s in ipairs(snowColors) do table.insert(snowNames, s[1]) end
-    Settings.snowColorIdx = 1
-    Settings.snowColorDrop = snow:Dropdown("Cor da neve:", snowNames, 1, function(_, i)
-        Settings.snowColorIdx = i
-        Settings.snowColor = snowColors[i][2]
-        if Settings.snowRefresh then Settings.snowRefresh() end
-    end)
-
-    local lt = sub:Card("Luzes de Natal", "💡", 2)
-    local palettes = {
-        {"Clássico", {rgb(255, 70, 80), rgb(80, 230, 130), rgb(255, 205, 80), rgb(100, 170, 255)}},
-        {"Azul gelo", {rgb(100, 170, 255), rgb(190, 225, 255), rgb(60, 130, 255), rgb(225, 240, 255)}},
-        {"Quente", {rgb(255, 150, 60), rgb(255, 195, 70), rgb(255, 110, 70), rgb(255, 225, 150)}},
-        {"Branco", {rgb(255, 255, 255), rgb(235, 240, 255)}},
-        {"Rosa e roxo", {rgb(255, 120, 200), rgb(185, 105, 255), rgb(255, 170, 225), rgb(150, 140, 255)}},
-    }
-    local palNames = {}
-    for _, p in ipairs(palettes) do table.insert(palNames, p[1]) end
-    lt:Dropdown("Cores das luzes:", palNames, 1, function(_, i)
-        if Settings.setBulbs then Settings.setBulbs(palettes[i][2]) end
-    end)
-    lt:Note("Troca as cores das lâmpadas piscando no topo da janela.")
-end)
-
-Settings.safe("Natal: extras (tema completo, presente, aura, cartão, música)", function()
-    local XM = Settings.xmas
-    local sub = P.Xmas:SubTab("🎁 Extras")
-
-    local full = sub:Card("Tema Natal completo", "🎄", 1)
-    full:Button("Aplica fundo, cor, neve, gorro e luzes", "APLICAR", function()
-        Settings.applyLook(Themes[1].accent, 1)
-        Settings.themeIdx = 1
-        XM.snow, XM.hat, XM.lights = true, true, true
-        local tg = Settings.xmasToggles
-        if tg then
-            for k in pairs({snow = 1, hat = 1, lights = 1}) do if tg[k] then tg[k]:Set(true) end end
-        end
-        if Settings.xmasApply then Settings.xmasApply() end
-        notify("🎄 Tema de Natal aplicado")
-    end)
-
-    local gift = sub:Card("Presente surpresa", "🎁", 2)
-    local phrases = {
-        "Feliz Natal! Que seu ano novo seja incrível 🎄",
-        "Ho ho ho! Boas festas! 🎅",
-        "Que a paz e a alegria estejam com você ✨",
-        "Boas festas e muitas vitórias! 🏆",
-        "Neve, luzes e boas companhias ❄️",
-    }
-    gift:Button("Abrir presente", "🎁 ABRIR", function()
-        local r = math.random(1, 3)
-        if r == 1 then
-            local i = math.random(1, #Themes)
-            Settings.themeIdx = i
-            Settings.applyLook(Themes[i].accent)
-            notify("🎁 Você ganhou o tema " .. Themes[i].name .. "!")
-        elseif r == 2 then
-            local i = math.random(1, #Backgrounds)
-            Settings.applyLook(nil, i)
-            notify("🎁 Você ganhou o fundo " .. Backgrounds[i].name .. "!")
-        else
-            notify("🎁 " .. phrases[math.random(1, #phrases)])
-        end
-    end)
-
-    local aura
-    local function setAura(on)
-        if aura then aura:Destroy() aura = nil end
-        if not on then return end
-        local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-        if not root then return end
-        aura = new("ParticleEmitter", {
-            Texture = "rbxasset://textures/particles/sparkles_main.dds", Rate = 20,
-            Lifetime = NumberRange.new(1.2, 2), Speed = NumberRange.new(0.5, 2),
-            SpreadAngle = Vector2.new(180, 180), LightEmission = 0.8, Acceleration = Vector3.new(0, -3, 0),
-            Size = NumberSequence.new(0.4, 0),
-            Color = ColorSequence.new(Color3.new(1, 1, 1), rgb(190, 220, 255)),
-        }, root)
-    end
-    local auraOn = false
-    local santa = sub:Card("Modo Papai Noel", "🎅", 1)
-    santa:Toggle("Flocos ao redor do personagem", false, function(on)
-        auraOn = on
-        setAura(on)
-    end)
-    santa:Note("Efeito visual só no seu cliente.")
-    player.CharacterAdded:Connect(function()
-        task.wait(1)
-        if auraOn then setAura(true) end
-    end)
-    gui.Destroying:Connect(function() setAura(false) end)
-
-    local function xmasCard(text)
-        text = string.sub(text or "", 1, 80)
-        if text == "" then text = "Feliz Natal!" end
-        local b = new("Frame", {AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, -70),
-            Size = UDim2.fromOffset(460, 52), BackgroundColor3 = rgb(150, 25, 40), BorderSizePixel = 0, ZIndex = 90}, gui)
-        corner(b, 12)
-        stroke(b, rgb(250, 250, 255), 2, 0)
-        label(b, {Size = UDim2.new(1, -90, 1, 0), Position = UDim2.fromOffset(45, 0), Text = text,
-            TextColor3 = rgb(255, 255, 255), TextSize = 14, Font = Enum.Font.GothamBold, TextWrapped = true})
-        label(b, {Size = UDim2.fromOffset(40, 52), Position = UDim2.fromOffset(2, 0), Text = "🎄", TextSize = 22})
-        label(b, {Size = UDim2.fromOffset(40, 52), Position = UDim2.new(1, -42, 0, 0), Text = "🎅", TextSize = 22})
-        tween(b, 0.4, {Position = UDim2.new(0.5, 0, 0, 18)}, Enum.EasingStyle.Back)
-        task.delay(5, function()
-            tween(b, 0.3, {Position = UDim2.new(0.5, 0, 0, -70)})
-            task.wait(0.35)
-            b:Destroy()
-        end)
-    end
-    local cardText = ""
-    local cc = sub:Card("Cartão de Natal", "💌", 2)
-    cc:TextBox("Mensagem (máx. 80):", "Feliz Natal, pessoal!", "", function(t) cardText = t end)
-    cc:Button("Mostrar cartão", "MOSTRAR", function() xmasCard(cardText) end)
-    cc:Note("O cartão aparece só na sua tela.")
-
-    local music = new("Sound", {Name = "KawanXmasMusic", Looped = true, Volume = 0.4}, gui)
-    local musicId = ""
-    local mc = sub:Card("Música de Natal", "🎶", 1)
-    mc:TextBox("ID do áudio (números):", "Ex: 1234567890", "", function(t)
-        local digits = string.gsub(t or "", "%D", "")
-        musicId = digits
-        music.SoundId = digits ~= "" and ("rbxassetid://" .. digits) or ""
-    end)
-    mc:Toggle("Tocar música", false, function(on)
-        if on then
-            if musicId == "" then notify("Digite um ID de áudio primeiro") return end
-            music:Play()
-        else
-            music:Stop()
-        end
-    end)
-    mc:Slider("Volume", 0, 100, 40, function(v) music.Volume = v / 100 end)
-    mc:Note("Use um áudio público ou seu. Alguns áudios do Roblox são bloqueados em certos jogos.")
-    gui.Destroying:Connect(function() music:Stop() end)
-end)
-
-Settings.safe("Ano Novo: fogos e contagem", function()
-    local sub = P.Xmas:SubTab("🎆 Ano Novo")
-    local fwGui = new("ScreenGui", {Name = "KawanFireworks", ResetOnSpawn = false, IgnoreGuiInset = true,
-        DisplayOrder = 52, ZIndexBehavior = Enum.ZIndexBehavior.Sibling}, playerGui)
-    local sparks = {}
-    local fwColors = {rgb(255, 90, 105), rgb(255, 195, 70), rgb(80, 235, 155), rgb(35, 205, 255),
-        rgb(185, 105, 255), rgb(255, 255, 255)}
-    local function burst(x, y)
-        if #sparks > 500 then return end
-        local c1 = fwColors[math.random(#fwColors)]
-        local c2 = fwColors[math.random(#fwColors)]
-        for i = 1, 36 do
-            local a = (i / 36) * math.pi * 2 + math.random() * 0.2
-            local sp = 90 + math.random() * 130
-            local f = new("Frame", {Size = UDim2.fromOffset(4, 4), AnchorPoint = Vector2.new(0.5, 0.5),
-                BackgroundColor3 = (i % 2 == 0) and c1 or c2, BorderSizePixel = 0,
-                Position = UDim2.fromOffset(x, y)}, fwGui)
-            new("UICorner", {CornerRadius = UDim.new(1, 0)}, f)
-            table.insert(sparks, {gui = f, x = x, y = y, vx = math.cos(a) * sp, vy = math.sin(a) * sp,
-                life = 0, max = 1.1 + math.random() * 0.5})
-        end
-    end
-    local function randomBurst()
-        local cam = workspace.CurrentCamera
-        local vs = cam and cam.ViewportSize or Vector2.new(1280, 720)
-        burst(vs.X * (0.15 + math.random() * 0.7), vs.Y * (0.1 + math.random() * 0.35))
-    end
-    local fwConn = RunService.Heartbeat:Connect(function(dt)
-        dt = math.min(dt, 0.1)
-        for i = #sparks, 1, -1 do
-            local s = sparks[i]
-            s.life += dt
-            if s.life >= s.max then
-                s.gui:Destroy()
-                table.remove(sparks, i)
-            else
-                s.vy += 160 * dt
-                s.vx *= (1 - 0.8 * dt)
-                s.x += s.vx * dt
-                s.y += s.vy * dt
-                s.gui.Position = UDim2.fromOffset(s.x, s.y)
-                s.gui.BackgroundTransparency = (s.life / s.max) ^ 2
-            end
-        end
-    end)
-    gui.Destroying:Connect(function()
-        fwConn:Disconnect()
-        fwGui:Destroy()
-    end)
-
-    local fw = sub:Card("Fogos de artifício", "🎆", 1)
-    fw:Button("Soltar fogos", "🎆 SOLTAR", function()
-        for i = 1, 3 do
-            task.delay((i - 1) * 0.25, randomBurst)
-        end
-    end)
-    local auto = false
-    fw:Toggle("Fogos automáticos", false, function(on)
-        auto = on
-        if on then
-            task.spawn(function()
-                while auto and gui.Parent do
-                    randomBurst()
-                    task.wait(1 + math.random() * 0.8)
-                end
-            end)
-        end
-    end)
-    local newYearAuto = true
-    fw:Toggle("Fogos na virada (00:00)", true, function(on) newYearAuto = on end)
-    fw:Note("Os fogos aparecem na tela toda, mesmo com o painel fechado.")
-
-    local cd = sub:Card("Contagem Ano Novo", "🥂", 2)
-    local info = cd:Info()
-    local fired = false
-    task.spawn(function()
-        while gui.Parent do
-            local now = os.time()
-            local d = os.date("*t", now)
-            local target = os.time({year = d.year + 1, month = 1, day = 1, hour = 0, min = 0, sec = 0})
-            if d.month == 1 and d.day == 1 then
-                info.Text = "🥂 Feliz Ano Novo! 🎆"
-            else
-                local s = target - now
-                info.Text = string.format("🥂 Ano Novo em\n%dd %02dh %02dm %02ds", s // 86400, (s % 86400) // 3600,
-                    (s % 3600) // 60, s % 60)
-            end
-            local midnight = (d.month == 12 and d.day == 31 and d.hour == 23 and d.min == 59 and d.sec >= 55)
-                or (d.month == 1 and d.day == 1 and d.hour == 0 and d.min == 0 and d.sec <= 12)
-            if midnight and newYearAuto and not fired then
-                fired = true
-                task.spawn(function()
-                    for _ = 1, 12 do
-                        randomBurst()
-                        task.wait(0.6)
-                    end
-                end)
-            elseif not midnight then
-                fired = false
-            end
-            task.wait(1)
-        end
-    end)
-end)
-
 Settings.safe("Personalização: salvar, perfis, fontes, atalhos", function()
     local HttpService = game:GetService("HttpService")
     local XM = Settings.xmas
@@ -6294,11 +6061,18 @@ Settings.safe("Pânico e modo gravação", function()
 end)
 
 Settings.safe("Rage: kill aura, reach, spinbot, CFrame speed e auto-interagir", function()
-    local sub = P.Pvp:SubTab("☠️ Rage")
+    local sub = Settings.novasSub or P.Home:SubTab("🆕 Novas")
     local atk = sub:Card("Ataque", "⚔️", 1)
     local mov = sub:Card("Movimento e farm", "☠️", 2)
+    local ext = sub:Card("Extras de rage", "💀", 2)
+    local carSub = P.Carro:SubTab("🚗 Carro")
+    local carPull = carSub:Card("🚗 Puxar veículos", "🚗", 1)
+    local carThrow = carSub:Card("🏋️ Carregar e arremessar", "🏋️", 2)
     local R = {Aura = false, AuraRange = 12, AuraDelay = 150, AuraFace = true, Reach = false, ReachSize = 12,
-        Spin = false, SpinSpeed = 20, CfSpeed = false, CfValue = 20, AutoPrompt = false, PromptRange = 12, Filter = ""}
+        Spin = false, SpinSpeed = 20, CfSpeed = false, CfValue = 20, AutoPrompt = false, PromptRange = 12, Filter = "",
+        AuraPriority = 1, AuraMax = 1, AuraAngle = 360, AuraLowHP = 100, AuraWall = false, AuraFF = false,
+        AuraTouch = true, AuraEquip = false, AuraHold = false, AuraRing = false,
+        AuraMethod = 3, AuraCam = false, AuraDiag = true}
 
     local function validEnemy(p)
         if p == player then return false end
@@ -6310,33 +6084,139 @@ Settings.safe("Rage: kill aura, reach, spinbot, CFrame speed e auto-interagir", 
     end
 
     -- ===== Kill aura: usa a ferramenta equipada em quem estiver no alcance =====
-    local lastHit = 0
-    RunService.Heartbeat:Connect(function()
-        if not R.Aura then return end
-        local char = player.Character
-        local root = char and char:FindFirstChild("HumanoidRootPart")
-        local hum = char and char:FindFirstChildOfClass("Humanoid")
-        local tool = char and char:FindFirstChildOfClass("Tool")
-        if not root or not hum or hum.Health <= 0 or not tool then return end
-        local now = os.clock()
-        if now - lastHit < R.AuraDelay / 1000 then return end
-        local best, bestD
+    local function auraTargets(root)
+        local found = {}
+        local params
+        if R.AuraWall then
+            params = RaycastParams.new()
+            params.FilterType = Enum.RaycastFilterType.Exclude
+            params.FilterDescendantsInstances = {player.Character}
+        end
+        local look = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
         for _, p in ipairs(Players:GetPlayers()) do
             if validEnemy(p) then
-                local r = p.Character:FindFirstChild("HumanoidRootPart")
-                if r then
+                local ch = p.Character
+                local r = ch and ch:FindFirstChild("HumanoidRootPart")
+                local h = ch and ch:FindFirstChildOfClass("Humanoid")
+                if r and h and not (R.AuraFF and ch:FindFirstChildOfClass("ForceField")) then
                     local d = (r.Position - root.Position).Magnitude
-                    if d <= R.AuraRange and (not bestD or d < bestD) then best, bestD = r, d end
+                    local ok = d <= R.AuraRange and math.min(h.Health / math.max(h.MaxHealth, 1), 1) * 100 <= R.AuraLowHP
+                    if ok and R.AuraAngle < 360 and look.Magnitude > 0.01 then
+                        local flat = Vector3.new(r.Position.X - root.Position.X, 0, r.Position.Z - root.Position.Z)
+                        if flat.Magnitude > 0.01 then
+                            local ang = math.deg(math.acos(math.clamp(look.Unit:Dot(flat.Unit), -1, 1)))
+                            ok = ang <= R.AuraAngle / 2
+                        end
+                    end
+                    if ok and params then
+                        local hit = workspace:Raycast(root.Position, r.Position - root.Position, params)
+                        ok = hit == nil or hit.Instance:IsDescendantOf(ch)
+                    end
+                    if ok then
+                        table.insert(found, {part = r, score = R.AuraPriority == 2 and h.Health or d})
+                    end
                 end
             end
         end
-        if not best then return end
-        lastHit = now
-        if R.AuraFace then
-            root.CFrame = CFrame.lookAt(root.Position, Vector3.new(best.Position.X, root.Position.Y, best.Position.Z))
+        table.sort(found, function(a, b) return a.score < b.score end)
+        return found
+    end
+
+    local lastHit, lastReason = 0, nil
+    local function auraDiag(reason)
+        if R.AuraDiag and reason ~= lastReason then
+            lastReason = reason
+            notify("Kill aura: " .. reason)
         end
-        pcall(function() tool:Activate() end)
+    end
+    local function touchPartsOf(ch)
+        local list = {}
+        for _, n in ipairs({"HumanoidRootPart", "Head", "UpperTorso", "Torso"}) do
+            local part = ch:FindFirstChild(n)
+            if part and part:IsA("BasePart") then table.insert(list, part) end
+        end
+        return list
+    end
+    RunService.Heartbeat:Connect(function()
+        if not R.Aura then lastReason = nil return end
+        local char = player.Character
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if not root or not hum or hum.Health <= 0 then auraDiag("personagem indisponível") return end
+        local tool = char:FindFirstChildOfClass("Tool")
+        if not tool then
+            local bp = player:FindFirstChildOfClass("Backpack")
+            local first = bp and bp:FindFirstChildOfClass("Tool")
+            if R.AuraEquip and first then
+                pcall(function() hum:EquipTool(first) end)
+                auraDiag("equipando " .. first.Name)
+            else
+                auraDiag("nenhuma ferramenta equipada (equipe a arma ou ligue o equipar automático)")
+            end
+            return
+        end
+        if R.AuraHold and not UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
+            auraDiag("aguardando você segurar o clique esquerdo")
+            return
+        end
+        local now = os.clock()
+        if now - lastHit < R.AuraDelay / 1000 then return end
+        local targets = auraTargets(root)
+        if #targets == 0 then auraDiag("nenhum alvo no alcance (" .. R.AuraRange .. " studs)") return end
+        lastHit = now
+        local first = targets[1].part
+        auraDiag("golpeando com " .. tool.Name)
+        if R.AuraFace then
+            local pos = first.Position
+            root.CFrame = CFrame.lookAt(root.Position, Vector3.new(pos.X, root.Position.Y, pos.Z))
+        end
+        if R.AuraCam then
+            local cam = workspace.CurrentCamera
+            if cam then cam.CFrame = CFrame.lookAt(cam.CFrame.Position, first.Position) end
+        end
+        if R.AuraMethod == 1 or R.AuraMethod == 3 then
+            pcall(function() tool:Activate() end)
+            task.delay(0.05, function() pcall(function() tool:Deactivate() end) end)
+        end
+        if (R.AuraMethod == 2 or R.AuraMethod == 3) and type(mouse1click) == "function" then
+            pcall(mouse1click)
+        end
+        local handle = tool:FindFirstChild("Handle")
+        if R.AuraTouch and type(firetouchinterest) == "function" and handle and handle:IsA("BasePart") then
+            for i = 1, math.min(R.AuraMax, #targets) do
+                local ch = targets[i].part.Parent
+                for _, tr in ipairs(touchPartsOf(ch)) do
+                    pcall(function()
+                        firetouchinterest(handle, tr, 0)
+                        firetouchinterest(handle, tr, 1)
+                    end)
+                end
+            end
+        end
     end)
+
+    -- Círculo de alcance da kill aura
+    local auraRing = new("CylinderHandleAdornment", {Name = "KawanAuraRing", Height = 0.15, Transparency = 0.35,
+        AlwaysOnTop = true, ZIndex = 1, CFrame = CFrame.new(0, -2.9, 0) * CFrame.Angles(math.rad(90), 0, 0),
+        Color3 = accent}, workspace.CurrentCamera)
+    task.spawn(function()
+        while gui.Parent do
+            task.wait(0.1)
+            local char = player.Character
+            local root = char and char:FindFirstChild("HumanoidRootPart")
+            local cam = workspace.CurrentCamera
+            if cam and auraRing.Parent ~= cam then auraRing.Parent = cam end
+            if R.AuraRing and root then
+                auraRing.Adornee = root
+                auraRing.Radius = R.AuraRange
+                auraRing.InnerRadius = math.max(R.AuraRange - 0.3, 0)
+                auraRing.Color3 = accent
+            else
+                auraRing.Adornee = nil
+            end
+        end
+    end)
+    gui.Destroying:Connect(function() pcall(function() auraRing:Destroy() end) end)
 
     -- ===== Reach: aumenta o Handle da arma equipada (golpes por Touched) =====
     local reachOrig = setmetatable({}, {__mode = "k"})
@@ -6453,13 +6333,323 @@ Settings.safe("Rage: kill aura, reach, spinbot, CFrame speed e auto-interagir", 
         end
     end)
 
+    -- ===== Extras: triggerbot, anti-aim, orbitar / atrás do alvo, bunny hop e HUD do alvo =====
+    local X = {Trig = false, TrigDelay = 80, TrigDist = 300, TrigHold = false,
+        Anti = false, AntiAngle = 90, AntiMode = 1,
+        Orbit = false, OrbitMode = 1, OrbitRadius = 8, OrbitSpeed = 6, OrbitHeight = 0, OrbitRange = 100,
+        Bhop = false, Hud = false,
+        Veh = false, VehMode = 1, VehRadius = 20, VehHeight = 2, VehRange = 500, VehMax = 30}
+
+    -- Triggerbot: dispara a ferramenta quando a mira passa por cima de um inimigo
+    local trigLast = 0
+    RunService.Heartbeat:Connect(function()
+        if not X.Trig then return end
+        local char = player.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local tool = char and char:FindFirstChildOfClass("Tool")
+        local cam = workspace.CurrentCamera
+        if not hum or hum.Health <= 0 or not tool or not cam then return end
+        if X.TrigHold and not UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then return end
+        local now = os.clock()
+        if now - trigLast < X.TrigDelay / 1000 then return end
+        local loc = UIS.MouseBehavior == Enum.MouseBehavior.LockCenter
+            and Vector2.new(cam.ViewportSize.X / 2, cam.ViewportSize.Y / 2) or UIS:GetMouseLocation()
+        local ray = cam:ViewportPointToRay(loc.X, loc.Y)
+        local params = RaycastParams.new()
+        params.FilterType = Enum.RaycastFilterType.Exclude
+        params.FilterDescendantsInstances = {char}
+        local hit = workspace:Raycast(ray.Origin, ray.Direction * X.TrigDist, params)
+        local model = hit and hit.Instance:FindFirstAncestorOfClass("Model")
+        local owner = model and Players:GetPlayerFromCharacter(model)
+        if owner and validEnemy(owner) then
+            trigLast = now
+            pcall(function() tool:Activate() end)
+        end
+    end)
+
+    -- Veículos: rastreia todo VehicleSeat do mapa (varredura única ao ligar + eventos)
+    local vehSeats, vehScanned, vehList, vehT, vehAng = {}, false, {}, 0, 0
+    local function trackSeat(d) if d:IsA("VehicleSeat") then vehSeats[d] = true end end
+    workspace.DescendantAdded:Connect(trackSeat)
+    workspace.DescendantRemoving:Connect(function(d) vehSeats[d] = nil end)
+    local function vehModelOf(seat)
+        local m = seat:FindFirstAncestorWhichIsA("Model")
+        while m and m.Parent and m.Parent:IsA("Model") do m = m.Parent end
+        return m
+    end
+    local function scanVehicles()
+        if vehScanned then return end
+        vehScanned = true
+        task.spawn(function()
+            local n = 0
+            for _, d in ipairs(workspace:GetDescendants()) do
+                trackSeat(d)
+                n += 1
+                if n % 800 == 0 then task.wait() end
+            end
+        end)
+    end
+
+    local carry = {Model = nil, Seat = nil, Last = nil, Height = 12, Power = 300, Dir = 1, Auto = false, Spin = true}
+
+    -- Orbitar / ficar atrás do alvo, anti-aim e bunny hop
+    local orbitAng, jitterSign = 0, 1
+    local antiHum, antiAuto
+    RunService.Heartbeat:Connect(function(dt)
+        local char = player.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        if not hum or not root or hum.Health <= 0 then return end
+        local cam = workspace.CurrentCamera
+        local seated = hum.SeatPart ~= nil
+
+        local orbiting = false
+        local center = root.Position
+        if X.Orbit and not seated then
+            local best, bestD
+            for _, p in ipairs(Players:GetPlayers()) do
+                if validEnemy(p) then
+                    local r = p.Character:FindFirstChild("HumanoidRootPart")
+                    if r then
+                        local d = (r.Position - root.Position).Magnitude
+                        if d <= X.OrbitRange and (not bestD or d < bestD) then best, bestD = r, d end
+                    end
+                end
+            end
+            if best then
+                orbiting = true
+                orbitAng = orbitAng + dt * X.OrbitSpeed
+                local tp = best.Position
+                center = tp
+                local pos
+                if X.OrbitMode == 1 then
+                    pos = tp + Vector3.new(math.cos(orbitAng), 0, math.sin(orbitAng)) * X.OrbitRadius
+                else
+                    pos = tp - best.CFrame.LookVector * X.OrbitRadius
+                end
+                pos = pos + Vector3.new(0, X.OrbitHeight, 0)
+                root.CFrame = CFrame.lookAt(pos, Vector3.new(tp.X, pos.Y, tp.Z))
+                root.AssemblyLinearVelocity = Vector3.zero
+            end
+        end
+
+        if X.Anti and not orbiting and not R.Spin and not seated and cam then
+            if antiHum ~= hum then antiHum, antiAuto = hum, hum.AutoRotate end
+            hum.AutoRotate = false
+            local look = cam.CFrame.LookVector
+            local yaw = math.atan2(-look.X, -look.Z)
+            local off
+            if X.AntiMode == 1 then
+                jitterSign = -jitterSign
+                off = jitterSign * math.rad(X.AntiAngle)
+            else
+                off = math.rad(math.random(-X.AntiAngle, X.AntiAngle))
+            end
+            root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, yaw + off, 0)
+        elseif antiHum == hum then
+            hum.AutoRotate = antiAuto
+            antiHum = nil
+        end
+
+        if X.Bhop and not seated and UIS:IsKeyDown(Enum.KeyCode.Space) and not UIS:GetFocusedTextBox() then
+            hum.Jump = true
+        end
+
+        -- Puxar todos os veículos para o centro (alvo da órbita, ou você se não houver alvo)
+        if X.Veh then
+            scanVehicles()
+            local now = os.clock()
+            if now - vehT > 0.5 then
+                vehT = now
+                local mine = hum.SeatPart and vehModelOf(hum.SeatPart)
+                local seen, arr = {}, {}
+                for seat in pairs(vehSeats) do
+                    if seat.Parent then
+                        local m = vehModelOf(seat)
+                        if m and m ~= mine and m ~= carry.Model and not seen[m] then
+                            seen[m] = true
+                            local d = (seat.Position - root.Position).Magnitude
+                            if d <= X.VehRange then table.insert(arr, {m = m, d = d, seat = seat}) end
+                        end
+                    end
+                end
+                table.sort(arr, function(a, b) return a.d < b.d end)
+                for i = #arr, X.VehMax + 1, -1 do arr[i] = nil end
+                vehList = arr
+            end
+            vehAng = vehAng + dt * X.OrbitSpeed
+            local n = #vehList
+            for i, v in ipairs(vehList) do
+                local m = v.m
+                if m.Parent then
+                    local pos, cf
+                    if X.VehMode == 1 then
+                        local a = vehAng + (i / math.max(n, 1)) * math.pi * 2
+                        pos = center + Vector3.new(math.cos(a), 0, math.sin(a)) * X.VehRadius + Vector3.new(0, X.VehHeight, 0)
+                        cf = CFrame.lookAt(pos, Vector3.new(center.X, pos.Y, center.Z))
+                    elseif X.VehMode == 2 then
+                        pos = root.Position - root.CFrame.LookVector * (X.VehRadius + (i - 1) * 9) + Vector3.new(0, X.VehHeight, 0)
+                        cf = CFrame.lookAt(pos, pos + root.CFrame.LookVector)
+                    else
+                        pos = center + Vector3.new(0, X.VehHeight + (i - 1) * 6, 0)
+                        cf = CFrame.new(pos)
+                    end
+                    pcall(function()
+                        m:PivotTo(cf)
+                        local pp = m.PrimaryPart or v.seat
+                        pp.AssemblyLinearVelocity = Vector3.zero
+                        pp.AssemblyAngularVelocity = Vector3.zero
+                    end)
+                end
+            end
+        end
+    end)
+
+    -- Carregar um veículo sobre a cabeça e arremessar (direção pela câmera: funciona em terceira pessoa)
+    local function nearestVehicle()
+        local char = player.Character
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if not root then return nil end
+        local mine = hum and hum.SeatPart and vehModelOf(hum.SeatPart)
+        local best, bestSeat, bestD
+        for seat in pairs(vehSeats) do
+            if seat.Parent then
+                local m = vehModelOf(seat)
+                if m and m ~= mine and m ~= carry.Model and m ~= carry.Last then
+                    local d = (seat.Position - root.Position).Magnitude
+                    if d <= 400 and (not bestD or d < bestD) then best, bestSeat, bestD = m, seat, d end
+                end
+            end
+        end
+        return best, bestSeat
+    end
+    local function grabVehicle()
+        task.spawn(function()
+            if not vehScanned then
+                scanVehicles()
+                notify("Escaneando veículos do mapa...")
+                task.wait(1.5)
+            end
+            local m, seat = nearestVehicle()
+            if not m then notify("Nenhum veículo com VehicleSeat em até 400 studs") return end
+            carry.Model, carry.Seat = m, seat
+            notify("Carregando: " .. m.Name)
+        end)
+    end
+    RunService.Heartbeat:Connect(function()
+        local m = carry.Model
+        if not m then return end
+        local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+        if not root or not m.Parent then carry.Model = nil return end
+        local cf = CFrame.new(root.Position + Vector3.new(0, carry.Height, 0))
+        if carry.Spin then cf = cf * CFrame.Angles(0, math.rad((os.clock() * 90) % 360), 0) end
+        pcall(function()
+            m:PivotTo(cf)
+            local pp = m.PrimaryPart or carry.Seat
+            pp.AssemblyLinearVelocity = Vector3.zero
+            pp.AssemblyAngularVelocity = Vector3.zero
+        end)
+    end)
+    local function throwVehicle()
+        local m, seat = carry.Model, carry.Seat
+        if not m or not m.Parent then notify("Pegue um veículo primeiro") return end
+        carry.Model, carry.Last = nil, m
+        local cam = workspace.CurrentCamera
+        local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+        local pivot = m:GetPivot().Position
+        local dir
+        if carry.Dir == 1 and cam then
+            dir = cam.CFrame.LookVector
+        elseif carry.Dir == 2 and root then
+            dir = root.CFrame.LookVector
+        else
+            local best, bestD
+            for _, p in ipairs(Players:GetPlayers()) do
+                if validEnemy(p) then
+                    local r = p.Character:FindFirstChild("HumanoidRootPart")
+                    if r then
+                        local d = (r.Position - pivot).Magnitude
+                        if not bestD or d < bestD then best, bestD = r, d end
+                    end
+                end
+            end
+            dir = best and (best.Position - pivot).Unit or (cam and cam.CFrame.LookVector or Vector3.new(0, 0, -1))
+        end
+        dir = (dir + Vector3.new(0, 0.15, 0)).Unit
+        local pp = m.PrimaryPart or seat
+        task.spawn(function()
+            for _ = 1, 12 do
+                pcall(function()
+                    pp.AssemblyLinearVelocity = dir * carry.Power
+                    pp.AssemblyAngularVelocity = Vector3.new(math.random(-5, 5), math.random(-5, 5), math.random(-5, 5))
+                end)
+                RunService.Heartbeat:Wait()
+            end
+            if carry.Auto and not carry.Model then
+                local nm, ns = nearestVehicle()
+                if nm then carry.Model, carry.Seat = nm, ns end
+            end
+        end)
+    end
+
+    -- HUD do alvo mais próximo (nome, vida e distância)
+    local hudGui = new("ScreenGui", {Name = "KawanTargetHud", ResetOnSpawn = false, IgnoreGuiInset = true}, gui.Parent)
+    local hudLbl = new("TextLabel", {AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 60),
+        Size = UDim2.fromOffset(260, 26), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.35,
+        TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 14, Text = "", Visible = false,
+        BorderSizePixel = 0}, hudGui)
+    new("UICorner", {CornerRadius = UDim.new(0, 8)}, hudLbl)
+    task.spawn(function()
+        while gui.Parent do
+            task.wait(0.1)
+            if X.Hud then
+                local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+                local best, bestD, bestHum
+                if root then
+                    for _, p in ipairs(Players:GetPlayers()) do
+                        if validEnemy(p) then
+                            local r = p.Character:FindFirstChild("HumanoidRootPart")
+                            if r then
+                                local d = (r.Position - root.Position).Magnitude
+                                if not bestD or d < bestD then
+                                    best, bestD, bestHum = p, d, p.Character:FindFirstChildOfClass("Humanoid")
+                                end
+                            end
+                        end
+                    end
+                end
+                hudLbl.Visible = true
+                hudLbl.Text = best and string.format("%s  •  %d HP  •  %dm", best.DisplayName,
+                    math.floor(bestHum.Health + 0.5), math.floor(bestD + 0.5)) or "Sem alvo por perto"
+            else
+                hudLbl.Visible = false
+            end
+        end
+    end)
+    gui.Destroying:Connect(function() pcall(function() hudGui:Destroy() end) end)
+
     atk:Toggle("Kill aura (usa a arma equipada em quem estiver perto)", false, function(on) R.Aura = on end)
     atk:Slider("Alcance da kill aura (studs)", 5, 40, 12, function(v) R.AuraRange = v end)
     atk:Slider("Atraso entre golpes (ms)", 50, 1000, 150, function(v) R.AuraDelay = v end)
     atk:Toggle("Virar para o alvo ao golpear", true, function(on) R.AuraFace = on end)
+    atk:Dropdown("Prioridade da kill aura:", {"Mais perto", "Menor vida"}, 1, function(_, i) R.AuraPriority = i end)
+    atk:Slider("Máximo de alvos por golpe", 1, 10, 1, function(v) R.AuraMax = v end)
+    atk:Slider("Ângulo de ataque (360 = ao redor)", 30, 360, 360, function(v) R.AuraAngle = v end)
+    atk:Slider("Só alvos com vida até (%)", 10, 100, 100, function(v) R.AuraLowHP = v end)
+    atk:Toggle("Wall Check (não golpeia através de parede)", false, function(on) R.AuraWall = on end)
+    atk:Toggle("Ignorar alvos com ForceField", false, function(on) R.AuraFF = on end)
+    atk:Toggle("Acertar por Touched (firetouchinterest no Handle)", true, function(on) R.AuraTouch = on end)
+    atk:Toggle("Equipar arma da mochila automaticamente", false, function(on) R.AuraEquip = on end)
+    atk:Toggle("Só golpear segurando o clique esquerdo", false, function(on) R.AuraHold = on end)
+    atk:Toggle("Mostrar círculo de alcance", false, function(on) R.AuraRing = on end)
+    atk:Dropdown("Método de golpe:", {"Tool:Activate", "Clique do mouse (executor)", "Os dois"}, 3,
+        function(_, i) R.AuraMethod = i end)
+    atk:Toggle("Apontar a câmera para o alvo ao golpear (armas de mira)", false, function(on) R.AuraCam = on end)
+    atk:Toggle("Diagnóstico da kill aura (avisa por que não golpeou)", true, function(on) R.AuraDiag = on end)
     atk:Toggle("Reach da arma (Handle maior)", false, function(on) R.Reach = on end)
     atk:Slider("Tamanho do reach", 4, 40, 12, function(v) R.ReachSize = v end)
-    atk:Note("Kill aura chama Tool:Activate na arma equipada, então vale para armas e corpo a corpo que usam o clique da ferramenta. Reach só ajuda se o golpe for detectado por Touched no Handle. As duas respeitam Friend Check e Team Check da aba Mira.")
+    atk:Note("Kill aura chama Tool:Activate na arma equipada, então vale para armas e corpo a corpo que usam o clique da ferramenta. O método Clique do mouse usa mouse1click do executor, para armas que leem o clique em vez de Activated; use junto com apontar a câmera em armas de mira. O diagnóstico avisa quando muda o motivo de não golpear (sem arma, sem alvo, aguardando clique). O acerto por Touched precisa de firetouchinterest no executor e do Handle da arma; o máximo de alvos só vale com ele ligado. Reach só ajuda se o golpe for detectado por Touched no Handle. As duas respeitam Friend Check e Team Check da aba Mira.")
 
     mov:Toggle("Spinbot (girar o personagem)", false, function(on) R.Spin = on end)
     mov:Slider("Velocidade do giro", 1, 50, 20, function(v) R.SpinSpeed = v end)
@@ -6469,6 +6659,42 @@ Settings.safe("Rage: kill aura, reach, spinbot, CFrame speed e auto-interagir", 
     mov:Slider("Alcance da interação (studs)", 5, 30, 12, function(v) R.PromptRange = v end)
     mov:TextBox("Filtro de interação (ação ou objeto):", "Vazio = todos os prompts", "", function(t) R.Filter = t end)
     mov:Note("Spinbot gira o corpo a cada quadro; na primeira pessoa a câmera gira junto. CFrame speed soma deslocamento ao seu movimento e pode atravessar paredes finas. Auto-interagir dispara qualquer prompt no alcance, inclusive porta, carro e loja: use o filtro (por exemplo, coletar) para só pegar o que importa.")
+    ext:Toggle("Triggerbot (atira quando a mira passa em inimigo)", false, function(on) X.Trig = on end)
+    ext:Slider("Atraso do triggerbot (ms)", 0, 500, 80, function(v) X.TrigDelay = v end)
+    ext:Slider("Distância do triggerbot (studs)", 20, 1000, 300, function(v) X.TrigDist = v end)
+    ext:Toggle("Triggerbot só com botão direito pressionado", false, function(on) X.TrigHold = on end)
+    ext:Toggle("Orbitar / grudar no inimigo mais próximo", false, function(on) X.Orbit = on end)
+    ext:Dropdown("Modo de grude:", {"Orbitar", "Atrás do alvo"}, 1, function(_, i) X.OrbitMode = i end)
+    ext:Slider("Raio / distância do grude (studs)", 3, 30, 8, function(v) X.OrbitRadius = v end)
+    ext:Slider("Velocidade da órbita", 1, 20, 6, function(v) X.OrbitSpeed = v end)
+    ext:Slider("Altura em relação ao alvo (studs)", -5, 15, 0, function(v) X.OrbitHeight = v end)
+    ext:Slider("Alcance para escolher o alvo (studs)", 20, 300, 100, function(v) X.OrbitRange = v end)
+    carPull:Toggle("Puxar todos os veículos junto (VehicleSeat)", false, function(on) X.Veh = on end)
+    carPull:Dropdown("Formação dos veículos:", {"Anel girando", "Fila atrás de mim", "Pilha sobre o centro"}, 1,
+        function(_, i) X.VehMode = i end)
+    carPull:Slider("Raio / espaçamento dos veículos (studs)", 5, 80, 20, function(v) X.VehRadius = v end)
+    carPull:Slider("Altura dos veículos (studs)", 0, 30, 2, function(v) X.VehHeight = v end)
+    carPull:Slider("Alcance da busca de veículos (studs)", 50, 3000, 500, function(v) X.VehRange = v end)
+    carPull:Slider("Máximo de veículos", 1, 100, 30, function(v) X.VehMax = v end)
+    carThrow:Button("Pegar veículo mais próximo sobre a cabeça", "PEGAR", grabVehicle)
+    carThrow:Button("Arremessar o veículo carregado", "ARREMESSAR", throwVehicle)
+    carThrow:Button("Soltar sem arremessar", "SOLTAR", function()
+        if carry.Model then carry.Last = carry.Model carry.Model = nil end
+    end)
+    carThrow:Slider("Altura do veículo sobre a cabeça (studs)", 4, 40, 12, function(v) carry.Height = v end)
+    carThrow:Slider("Potência do arremesso", 50, 2000, 300, function(v) carry.Power = v end)
+    carThrow:Dropdown("Direção do arremesso:", {"Direção da câmera", "Direção do personagem", "Inimigo mais próximo"}, 1,
+        function(_, i) carry.Dir = i end)
+    carThrow:Toggle("Pegar o próximo veículo depois de arremessar", false, function(on) carry.Auto = on end)
+    carThrow:Toggle("Girar o veículo sobre a cabeça", true, function(on) carry.Spin = on end)
+    ext:Toggle("Anti-aim (balançar o corpo)", false, function(on) X.Anti = on end)
+    ext:Dropdown("Modo do anti-aim:", {"Jitter (alterna)", "Aleatório"}, 1, function(_, i) X.AntiMode = i end)
+    ext:Slider("Ângulo do anti-aim (graus)", 10, 180, 90, function(v) X.AntiAngle = v end)
+    ext:Toggle("Bunny hop (segure espaço)", false, function(on) X.Bhop = on end)
+    ext:Toggle("HUD do alvo mais próximo", false, function(on) X.Hud = on end)
+    ext:Note("Triggerbot usa Tool:Activate na arma equipada e respeita Friend Check e Team Check da aba Mira. Orbitar / grudar teleporta seu personagem em volta do inimigo mais próximo dentro do alcance, então combina com a kill aura; desligue para voltar ao normal. Anti-aim vira o corpo em relação à câmera a cada quadro e fica pausado com Spinbot ou grude ligados.")
+    carPull:Note("Leva todo carro com VehicleSeat no alcance para o centro: o alvo da órbita (Início > Novas > Extras de rage) ou você, se não houver alvo. A velocidade do anel usa a velocidade da órbita. Seu próprio carro é ignorado. Só aparece para os outros se o seu cliente tiver ownership da física do carro.")
+    carThrow:Note("Pegar leva o veículo mais próximo (até 400 studs) para cima da sua cabeça e Arremessar o lança pela direção escolhida; a direção da câmera funciona em terceira pessoa. Só aparece para os outros se o seu cliente tiver ownership da física do carro.")
 end)
 
 Settings.safe("Detector de staff: linha RGB até administradores", function()
@@ -6829,167 +7055,6 @@ Settings.safe("Início: pesquisa, mover HUDs, dica do dia", function()
     tipCard:Button("Outra dica", "PRÓXIMA", function()
         tipIdx = tipIdx % #tips + 1
         tipLbl.Text = tips[tipIdx]
-    end)
-end)
-
-Settings.safe("Utilidades: histórico, atalhos, anti-AFK, calculadora, conversor, foto", function()
-    local sub = P.Tools:SubTab("🧩 Utilidades")
-
-    local hist = sub:Card("Histórico de notificações", "📜", 1)
-    local histLbl = hist:List()
-    histLbl.Text = "Sem notificações ainda."
-    hist:Button("Limpar histórico", "LIMPAR", function()
-        table.clear(Settings.notifyLog)
-        histLbl.Text = "Sem notificações ainda."
-    end)
-    task.spawn(function()
-        while gui.Parent do
-            if main.Visible then
-                local log = Settings.notifyLog
-                histLbl.Text = #log == 0 and "Sem notificações ainda." or table.concat(log, "\n")
-            end
-            task.wait(1)
-        end
-    end)
-
-    local keysCard = sub:Card("Painel de atalhos", "⌨️", 2)
-    local keysLbl = keysCard:List()
-    local function refreshKeys()
-        local rows = {"Abrir/fechar: " .. Settings.toggleKey.Name}
-        for _, e in ipairs(keybindEntries) do
-            if e.key then table.insert(rows, e.key.Name .. "  →  " .. e.label) end
-        end
-        if #rows == 1 then table.insert(rows, "Nenhum atalho definido.") end
-        keysLbl.Text = table.concat(rows, "\n")
-    end
-    refreshKeys()
-    keysCard:Button("Atualizar lista", "ATUALIZAR", refreshKeys)
-
-    local afk = sub:Card("Anti-AFK", "💤", 1)
-    local afkConn
-    afk:Toggle("Evitar desconexão por inatividade", false, function(on)
-        if afkConn then afkConn:Disconnect() afkConn = nil end
-        if on then
-            afkConn = player.Idled:Connect(function()
-                pcall(function()
-                    local vu = game:GetService("VirtualUser")
-                    vu:CaptureController()
-                    vu:ClickButton2(Vector2.new())
-                end)
-            end)
-        end
-        notify(on and "Anti-AFK ativado" or "Anti-AFK desativado")
-    end)
-    gui.Destroying:Connect(function() if afkConn then afkConn:Disconnect() end end)
-
-    local photo = sub:Card("Foto rápida", "📸", 2)
-    photo:Button("Esconder tudo por 5 s", "FOTO", function()
-        local wasOpen = main.Visible
-        notify("📸 Interface some em 3 s")
-        task.delay(3, function()
-            if wasOpen then setOpen(false) end
-            task.wait(0.25)
-            gui.Enabled = false
-            task.wait(5)
-            gui.Enabled = true
-            if wasOpen then setOpen(true) end
-        end)
-    end)
-    photo:Note("Tire o print nesses 5 segundos (tecla de captura do seu aparelho).")
-
-    local function evalExpr(src)
-        local s = string.gsub(src, "%s+", "")
-        s = string.gsub(s, ",", ".")
-        local pos = 1
-        local parseExpr
-        local function peek() return string.sub(s, pos, pos) end
-        local function parseNumber()
-            local num = string.match(s, "^%d*%.?%d+", pos) or string.match(s, "^%d+%.?", pos)
-            if not num then error("número esperado") end
-            pos += #num
-            return tonumber(num)
-        end
-        local function parseAtom()
-            local c = peek()
-            if c == "(" then
-                pos += 1
-                local v = parseExpr()
-                if peek() ~= ")" then error("falta )") end
-                pos += 1
-                return v
-            elseif c == "-" then
-                pos += 1
-                return -parseAtom()
-            elseif c == "+" then
-                pos += 1
-                return parseAtom()
-            end
-            return parseNumber()
-        end
-        local function parsePow()
-            local base = parseAtom()
-            if peek() == "^" then
-                pos += 1
-                return base ^ parsePow()
-            end
-            return base
-        end
-        local function parseTerm()
-            local v = parsePow()
-            while true do
-                local c = peek()
-                if c == "*" then pos += 1 v *= parsePow()
-                elseif c == "/" then pos += 1 v /= parsePow()
-                elseif c == "%" then pos += 1 v %= parsePow()
-                else break end
-            end
-            return v
-        end
-        parseExpr = function()
-            local v = parseTerm()
-            while true do
-                local c = peek()
-                if c == "+" then pos += 1 v += parseTerm()
-                elseif c == "-" then pos += 1 v -= parseTerm()
-                else break end
-            end
-            return v
-        end
-        local v = parseExpr()
-        if pos <= #s then error("símbolo inválido") end
-        return v
-    end
-    local calc = sub:Card("Calculadora", "🧮", 1)
-    local calcOut = calc:Info()
-    calcOut.Text = "Resultado: -"
-    calc:TextBox("Conta (+ - * / ^ % e parênteses):", "Ex: (12+8)*3", "", function(t)
-        if t == "" then calcOut.Text = "Resultado: -" return end
-        local ok, v = pcall(evalExpr, t)
-        if ok then
-            calcOut.Text = "Resultado: " .. tostring(math.floor(v * 1e6 + 0.5) / 1e6)
-        else
-            calcOut.Text = "Conta inválida"
-        end
-    end)
-
-    local conv = sub:Card("Conversor", "🔁", 2)
-    local convOut = conv:Info()
-    local convNames = {"studs → metros", "metros → studs", "°C → °F", "°F → °C", "km → milhas", "milhas → km"}
-    local convFns = {
-        function(x) return x * 0.28 end, function(x) return x / 0.28 end,
-        function(x) return x * 9 / 5 + 32 end, function(x) return (x - 32) * 5 / 9 end,
-        function(x) return x * 0.621371 end, function(x) return x / 0.621371 end,
-    }
-    local convIdx, convVal = 1, 0
-    local function runConv()
-        local r = convFns[convIdx](convVal)
-        convOut.Text = string.format("%g → %.2f", convVal, r)
-    end
-    runConv()
-    conv:Dropdown("Conversão:", convNames, 1, function(_, i) convIdx = i runConv() end)
-    conv:TextBox("Valor:", "Ex: 100", "", function(t)
-        convVal = tonumber(t) or 0
-        runConv()
     end)
 end)
 
