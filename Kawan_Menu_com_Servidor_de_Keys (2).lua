@@ -12,8 +12,11 @@ local PhysicsService = game:GetService("PhysicsService")
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
-local old = playerGui:FindFirstChild("KawanMenu")
-if old then old:Destroy() end
+local guiRoot = (type(gethui) == "function" and gethui()) or playerGui
+for _, root in ipairs({playerGui, guiRoot}) do
+    local old = root:FindFirstChild("KawanMenu")
+    if old then old:Destroy() end
+end
 
 local Settings = {
     anim = true,          
@@ -54,6 +57,10 @@ do
 
     getKeyRecord = function(key)
         if not key or key == "" then return nil end
+        -- KEY DE TESTE (remova estas 3 linhas antes de publicar para todo mundo)
+        if key == "23232" then
+            return {expiresAt = nil, revoked = false, admin = false, tier = "MEMBRO"}
+        end
         local cached = keyCache[key]
         if cached and os.clock() - cached.t < 10 then return cached.record end
 
@@ -186,13 +193,43 @@ local function label(parent, props)
     return new("TextLabel", props, parent)
 end
 
+-- LOGO DA BRASÍLIA: desenhada com elementos de UI. Se quiser a imagem exata, suba a logo no Roblox
+-- (Creator Hub > Imagens) e cole o ID aqui, por exemplo: "rbxassetid://123456789"
+local BRASILIA_LOGO_ID = ""
+local function makeBrasiliaLogo(parent, w, h, pos)
+    local box = new("Frame", {Name = "BrasiliaLogo", Size = UDim2.fromOffset(w, h), Position = pos,
+        AnchorPoint = Vector2.new(0.5, 0), BackgroundTransparency = 1, BorderSizePixel = 0}, parent)
+    if BRASILIA_LOGO_ID ~= "" then
+        new("ImageLabel", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Image = BRASILIA_LOGO_ID,
+            ScaleType = Enum.ScaleType.Fit, BorderSizePixel = 0}, box)
+        return box
+    end
+    local green = rgb(20, 168, 75)
+    local art = new("Frame", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Rotation = -4}, box)
+    local textH = math.floor(h * 0.78)
+    local size = math.floor(h * 0.74)
+    local function word(color, dx, dy, z)
+        return label(art, {Size = UDim2.new(1, 0, 0, textH), Position = UDim2.fromOffset(dx, dy), Text = "BSB",
+            TextColor3 = color, TextSize = size, Font = Enum.Font.GothamBlack, ZIndex = z})
+    end
+    word(green, 2, 2, 1)
+    word(rgb(245, 245, 240), 0, 0, 2)
+    local bandH = math.max(12, math.floor(h * 0.26))
+    local band = new("Frame", {Size = UDim2.new(0.88, 0, 0, bandH), Position = UDim2.new(0.06, 0, 1, -bandH),
+        BackgroundColor3 = green, BorderSizePixel = 0, ZIndex = 3}, art)
+    corner(band, 3)
+    label(band, {Size = UDim2.fromScale(1, 1), Text = "BRASÍLIA", TextColor3 = rgb(255, 255, 255),
+        TextSize = math.max(8, bandH - 4), Font = Enum.Font.GothamBlack, ZIndex = 4})
+    return box
+end
+
 local clickEnabled, notifyEnabled = true, true
 Settings.notifyLog = {}
 
 local gui = new("ScreenGui", {
     Name = "KawanMenu", ResetOnSpawn = false,
     ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 50,
-}, playerGui)
+}, guiRoot)
 
 local MobilePad = {}
 do
@@ -271,7 +308,7 @@ end
 
 local uiScale = new("UIScale", {Scale = 1}, gui)
 local userScale = 1
-local WIN_W, WIN_H, SIDE_W, TOP_H = 700, 470, (UIS.TouchEnabled and 112 or 172), 46
+local WIN_W, WIN_H, SIDE_W, TOP_H = 740, 520, (UIS.TouchEnabled and 112 or 172), 46
 local function refreshScale()
     local cam = workspace.CurrentCamera
     local vs = cam and cam.ViewportSize or Vector2.new(1280, 720)
@@ -311,6 +348,7 @@ new("UIListLayout", {Padding = UDim.new(0, 6), VerticalAlignment = Enum.Vertical
     SortOrder = Enum.SortOrder.LayoutOrder}, toastHolder)
 
 local function notify(text)
+    if Settings.quiet or (Settings.cfgHold or 0) > 0 then return end
     table.insert(Settings.notifyLog, 1, os.date("%H:%M:%S") .. "  " .. tostring(text))
     if #Settings.notifyLog > 20 then table.remove(Settings.notifyLog) end
     if not notifyEnabled then return end
@@ -364,12 +402,19 @@ bg(sidebar, "BackgroundColor3", "side")
 new("Frame", {Size = UDim2.new(0, 1, 1, 0), Position = UDim2.new(1, -1, 0, 0),
     BackgroundColor3 = C.line, BackgroundTransparency = 0.3, BorderSizePixel = 0}, sidebar)
 
-local brand = label(sidebar, {Size = UDim2.new(1, 0, 0, 30), Position = UDim2.fromOffset(0, 14),
+local brand = label(sidebar, {Size = UDim2.new(1, 0, 0, 30), Position = UDim2.fromOffset(0, 80),
     Text = "KAWAN", TextSize = 24, Font = Enum.Font.GothamBlack})
 local brandGrad = new("UIGradient", {}, brand)
-local menuTag = label(sidebar, {Size = UDim2.new(1, 0, 0, 14), Position = UDim2.fromOffset(0, 42),
+local menuTag = label(sidebar, {Size = UDim2.new(1, 0, 0, 14), Position = UDim2.fromOffset(0, 108),
     Text = "M E N U", TextSize = 11, Font = Enum.Font.GothamBold})
 track(menuTag, "TextColor3")
+makeBrasiliaLogo(sidebar, UIS.TouchEnabled and 92 or 130, UIS.TouchEnabled and 44 or 56, UDim2.new(0.5, 0, 0, 10))
+do
+    local sideDivider = new("Frame", {Size = UDim2.new(1, -28, 0, 1), Position = UDim2.fromOffset(14, 132),
+        BackgroundColor3 = C.line, BackgroundTransparency = 0.2, BorderSizePixel = 0}, sidebar)
+    new("UIGradient", {Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(1, 1)})}, sideDivider)
+end
 
 local function updateGradients()
     local dim = accent:Lerp(Color3.new(0, 0, 0), 0.8)
@@ -426,7 +471,7 @@ do
     local function placeHat()
         local w = brand.TextBounds.X
         if w <= 0 then w = 85 end
-        hat.Position = UDim2.fromOffset(math.floor((SIDE_W - w) / 2) - 14, -5)
+        hat.Position = UDim2.fromOffset(math.floor((SIDE_W - w) / 2) - 14, 61)
     end
     placeHat()
     brand:GetPropertyChangedSignal("TextBounds"):Connect(placeHat)
@@ -503,25 +548,47 @@ do
     local movedAcc, lastMove = 0, -10
 
     local flakes = {}
-    
+
+    -- Floco = cruz de 3 braços arredondados a 60° um do outro (silhueta de estrela de 6 pontas),
+    -- em vez de um círculo cheio — assim não parece mais uma bolinha.
+    local function makeFlakeGui(parent)
+        local holder = new("Frame", {BackgroundTransparency = 1, BorderSizePixel = 0,
+            AnchorPoint = Vector2.new(0.5, 0.5)}, parent)
+        local arms = {}
+        for a = 1, 3 do
+            local arm = new("Frame", {BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0,
+                AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+                Rotation = (a - 1) * 60}, holder)
+            new("UICorner", {CornerRadius = UDim.new(1, 0)}, arm)
+            arms[a] = arm
+        end
+        return holder, arms
+    end
+
     local function resetFlake(f, w, h, above, mx, mw)
-        local size = math.max(1, math.floor(math.random(2, 6) * Settings.snowSize + 0.5))
+        local size = math.max(2, math.floor(math.random(3, 7) * Settings.snowSize + 0.5))
         f.x = math.random() * w
         f.y = above and -math.random() * h or math.random() * h
         f.speed = 16 + size * 9 + math.random(0, 14)
         f.sway = math.random(5, 16)
         f.phase = math.random() * 6.28
         f.lander = mw ~= nil and mw > 0 and f.x >= mx and f.x <= mx + mw and math.random() < 0.6
-        f.gui.Size = UDim2.fromOffset(size, size)
-        f.gui.BackgroundTransparency = math.clamp(0.03 + (6 - size) * 0.08, 0, 0.9)
-        f.gui.BackgroundColor3 = Settings.snowColor
+        f.rotSpeed = (math.random() - 0.5) * 70
+        f.gui.Rotation = math.random(0, 359)
+        local len = size * 2.1
+        local thick = math.max(1, math.floor(size * 0.32 + 0.5))
+        local trans = math.clamp(0.03 + (6 - size) * 0.08, 0, 0.9)
+        f.gui.Size = UDim2.fromOffset(len, len)
+        for _, arm in ipairs(f.arms) do
+            arm.Size = UDim2.fromOffset(len, thick)
+            arm.BackgroundTransparency = trans
+            arm.BackgroundColor3 = Settings.snowColor
+        end
     end
     local w0, h0 = screenSize()
     for i = 1, 90 do
-        local g = new("Frame", {BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0,
-            AnchorPoint = Vector2.new(0.5, 0.5)}, field)
-        new("UICorner", {CornerRadius = UDim.new(1, 0)}, g)
-        local f = {gui = g}
+        local g, arms = makeFlakeGui(field)
+        local f = {gui = g, arms = arms}
         resetFlake(f, w0, h0, false)
         flakes[i] = f
     end
@@ -621,12 +688,13 @@ do
                 f.y = -4
             end
             f.gui.Position = UDim2.fromOffset(f.x + math.sin(t * 0.8 + f.phase) * f.sway, f.y)
+            f.gui.Rotation += f.rotSpeed * dt * Settings.speed
         end
         if grow > 0 and crustH < MAX_CRUST then setCrust(crustH + grow) end
     end)
 end
 
-local sidebarList = new("ScrollingFrame", {Size = UDim2.new(1, 0, 1, -140), Position = UDim2.fromOffset(0, 68),
+local sidebarList = new("ScrollingFrame", {Size = UDim2.new(1, 0, 1, -210), Position = UDim2.fromOffset(0, 138),
     BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 0, CanvasSize = UDim2.new(),
     AutomaticCanvasSize = Enum.AutomaticSize.Y}, sidebar)
 new("UIListLayout", {Padding = UDim.new(0, 3), SortOrder = Enum.SortOrder.LayoutOrder}, sidebarList)
@@ -678,7 +746,7 @@ local closeBtn = new("TextButton", {Size = UDim2.fromOffset(26, 26), Position = 
     Text = "×", TextColor3 = C.muted, TextSize = 16, Font = Enum.Font.GothamBold, AutoButtonColor = false,
     BorderSizePixel = 0, ZIndex = 5}, topBar)
 bg(closeBtn, "BackgroundColor3", "card")
-corner(closeBtn, 6)
+corner(closeBtn, 9)
 closeBtn.MouseEnter:Connect(function()
     tween(closeBtn, 0.12, {TextColor3 = Color3.fromRGB(255, 110, 120), Rotation = 90})
 end)
@@ -686,8 +754,38 @@ closeBtn.MouseLeave:Connect(function()
     tween(closeBtn, 0.12, {TextColor3 = C.muted, Rotation = 0})
 end)
 
-local content = new("Frame", {Size = UDim2.new(1, -SIDE_W, 1, -TOP_H), Position = UDim2.fromOffset(SIDE_W, TOP_H),
+local BANNER_H = UIS.TouchEnabled and 0 or 62
+local content = new("Frame", {Size = UDim2.new(1, -SIDE_W, 1, -(TOP_H + BANNER_H)), Position = UDim2.fromOffset(SIDE_W, TOP_H + BANNER_H),
     BackgroundTransparency = 1}, main)
+
+local banner = new("Frame", {Name = "Welcome", Position = UDim2.fromOffset(SIDE_W + 14, TOP_H + 8),
+    Size = UDim2.new(1, -SIDE_W - 28, 0, math.max(BANNER_H - 12, 0)), BorderSizePixel = 0,
+    ClipsDescendants = true, Visible = BANNER_H > 0}, main)
+bg(banner, "BackgroundColor3", "card")
+corner(banner, 10)
+do
+    local glow = new("Frame", {Size = UDim2.fromScale(0.6, 1), Position = UDim2.fromScale(0.4, 0),
+        BackgroundColor3 = rgb(200, 45, 60), BorderSizePixel = 0}, banner)
+    corner(glow, 10)
+    new("UIGradient", {Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 0.72)})}, glow)
+    track(new("Frame", {Size = UDim2.new(0, 3, 1, 0), BorderSizePixel = 0}, banner), "BackgroundColor3")
+    local welcomeTitle = label(banner, {Size = UDim2.new(1, -130, 0, 24), Position = UDim2.fromOffset(16, 8), Text = "",
+        TextSize = 16, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left, RichText = true})
+    label(banner, {Size = UDim2.new(1, -130, 0, 16), Position = UDim2.fromOffset(16, 31),
+        Text = "Aproveite sua experiência com o Kawan Menu • Feliz Natal!", TextColor3 = C.muted, TextSize = 11,
+        Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd})
+    for i, ch in ipairs({"❄", "✦", "❄"}) do
+        label(banner, {Size = UDim2.fromOffset(24, 24), Position = UDim2.new(1, -34 - (i - 1) * 30, 0.5, -12),
+            Text = ch, TextSize = 20 - i * 2, TextColor3 = rgb(235, 244, 255), TextTransparency = 0.3})
+    end
+    local safeName = tostring(player.DisplayName):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")
+    local function paintWelcome()
+        welcomeTitle.Text = 'Bem-vindo de volta, <font color="#' .. accent:ToHex() .. '">' .. safeName .. '</font>!'
+    end
+    table.insert(accentHooks, paintWelcome)
+    paintWelcome()
+end
 
 local function updateMobileWindow()
     if UIS.TouchEnabled then
@@ -700,8 +798,10 @@ local function updateMobileWindow()
     sidebar.Size = UDim2.new(0, SIDE_W, 1, 0)
     topBar.Position = UDim2.fromOffset(SIDE_W, 0)
     topBar.Size = UDim2.new(1, -SIDE_W, 0, TOP_H)
-    content.Position = UDim2.fromOffset(SIDE_W, TOP_H)
-    content.Size = UDim2.new(1, -SIDE_W, 1, -TOP_H)
+    content.Position = UDim2.fromOffset(SIDE_W, TOP_H + BANNER_H)
+    content.Size = UDim2.new(1, -SIDE_W, 1, -(TOP_H + BANNER_H))
+    banner.Position = UDim2.fromOffset(SIDE_W + 14, TOP_H + 8)
+    banner.Size = UDim2.new(1, -SIDE_W - 28, 0, math.max(BANNER_H - 12, 0))
     refreshScale()
 end
 updateMobileWindow()
@@ -747,7 +847,7 @@ do
         AutoButtonColor = false, BorderSizePixel = 0, ZIndex = 5,
     }, topBar)
     bg(minBtn, "BackgroundColor3", "card")
-    corner(minBtn, 6)
+    corner(minBtn, 9)
     minBtn.MouseEnter:Connect(function() tween(minBtn, 0.12, {TextColor3 = accent}) end)
     minBtn.MouseLeave:Connect(function() tween(minBtn, 0.12, {TextColor3 = C.muted}) end)
 
@@ -882,10 +982,10 @@ local function selectPage(page)
         local on = (p == page)
         p.bar.Visible = on
         p.body.Visible = on
-        tween(p.item, 0.18, {BackgroundTransparency = on and 0.88 or 1})
+        tween(p.item, 0.18, {BackgroundTransparency = on and 0.78 or 1})
         tween(p.text, 0.18, {TextColor3 = on and C.text or C.muted})
         tween(p.icon, 0.18, {TextColor3 = on and accent or C.muted, TextTransparency = on and 0 or 0.4})
-        tween(p.indicator, 0.22, {Size = UDim2.new(0, 2, 0, on and 16 or 0)}, Enum.EasingStyle.Back)
+        tween(p.indicator, 0.22, {Size = UDim2.new(0, 3, 0, on and 20 or 0)}, Enum.EasingStyle.Back)
     end
     activePage = page
     selectSub(page, page.activeSub or page.subs[1], true)
@@ -897,23 +997,97 @@ end)
 local keybindEntries = {}
 local waitingForKeybind = nil
 
+-- ===== Persistência de opções (toggles, sliders, dropdowns, textos e keybinds) =====
+Settings.cfgItems = {}
+Settings.cfgKeys = {}
+Settings.autoOpts = true
+Settings.cfgRegister = function(cardTitle, text, item)
+    local key = tostring(cardTitle) .. "|" .. tostring(text)
+    local n = (Settings.cfgKeys[key] or 0) + 1
+    Settings.cfgKeys[key] = n
+    if n > 1 then key = key .. "#" .. n end
+    item.key = key
+    table.insert(Settings.cfgItems, item)
+    -- opção criada depois do carregamento inicial: aplica o valor salvo assim que ela existe
+    if Settings.cfgReady and Settings.autoOpts and Settings.savedOpts and Settings.savedOpts[key] ~= nil then
+        task.defer(Settings.applyOne, item)
+    end
+end
+Settings.cfgDirty = function()
+    if not Settings.cfgReady or Settings.cfgLoading or not Settings.autoOpts or Settings.cfgQueued
+        or (Settings.cfgHold or 0) > 0 then return end
+    Settings.cfgQueued = true
+    task.delay(1.5, function()
+        Settings.cfgQueued = false
+        if Settings.doSave then Settings.doSave() end
+    end)
+end
+Settings.collectOptions = function()
+    local out = {}
+    for k, v in pairs(Settings.savedOpts or {}) do out[k] = v end -- mantém o que ainda não foi criado
+    for _, item in ipairs(Settings.cfgItems) do
+        if not item.skip then
+            local entry = {}
+            if not item.noValue then entry.v = item.get() end
+            if item.keyEntry and item.keyEntry.key then entry.k = item.keyEntry.key.Name end
+            out[item.key] = entry
+        end
+    end
+    return out
+end
+Settings.applyOne = function(item)
+    local saved = Settings.savedOpts and Settings.savedOpts[item.key]
+    if type(saved) ~= "table" or item.skip then return end
+    pcall(function()
+        if item.kind == "toggle" and item.keyEntry then
+            local kc
+            if saved.k then
+                local ok, found = pcall(function() return Enum.KeyCode[saved.k] end)
+                if ok then kc = found end
+            end
+            if kc and kc ~= Settings.toggleKey then
+                item.keyEntry.key = kc
+                item.keyEntry.button.Text = kc.Name
+            elseif not saved.k then
+                item.keyEntry.key = nil
+                item.keyEntry.button.Text = "—"
+            end
+        end
+        if saved.v ~= nil then item.set(saved.v) end
+    end)
+end
+Settings.applyOptions = function(opts)
+    Settings.savedOpts = opts
+    Settings.cfgLoading = true
+    Settings.quiet = true
+    local n = 0
+    for _, item in ipairs(Settings.cfgItems) do
+        Settings.applyOne(item)
+        n += 1
+        if n % 6 == 0 then task.wait() end
+    end
+    task.wait(0.5)
+    Settings.quiet = false
+    Settings.cfgLoading = false
+end
+
 local function newCategory(name)
-    local l = label(sidebarList, {Size = UDim2.new(1, 0, 0, 24), Text = "  " .. name, TextColor3 = C.muted,
-        TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left})
+    local l = label(sidebarList, {Size = UDim2.new(1, 0, 0, 26), Text = "  " .. string.upper(name), TextColor3 = C.muted,
+        TextSize = 10, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left})
     return l
 end
 
 local function newPage(name, icon)
-    local item = new("TextButton", {Size = UDim2.new(1, 0, 0, 32), BackgroundTransparency = 1, Text = "",
+    local item = new("TextButton", {Size = UDim2.new(1, 0, 0, 36), BackgroundTransparency = 1, Text = "",
         AutoButtonColor = false, BorderSizePixel = 0}, sidebarList)
     track(item, "BackgroundColor3")
-    corner(item, 6)
+    corner(item, 9)
     ripple(item)
-    local ind = new("Frame", {Size = UDim2.new(0, 2, 0, 0), Position = UDim2.new(0, 0, 0.5, 0),
+    local ind = new("Frame", {Size = UDim2.new(0, 3, 0, 0), Position = UDim2.new(0, 0, 0.5, 0),
         AnchorPoint = Vector2.new(0, 0.5), BorderSizePixel = 0}, item)
     track(ind, "BackgroundColor3")
-    local ic = label(item, {Size = UDim2.fromOffset(20, 32), Position = UDim2.fromOffset(10, 0), Text = icon,
-        TextColor3 = C.muted, TextSize = 14, Font = Enum.Font.GothamBold})
+    local ic = label(item, {Size = UDim2.fromOffset(20, 36), Position = UDim2.fromOffset(10, 0), Text = "◆",
+        TextColor3 = C.muted, TextSize = 9, Font = Enum.Font.GothamBold})
     local tx = label(item, {Size = UDim2.new(1, -40, 1, 0), Position = UDim2.fromOffset(36, 0), Text = name,
         TextColor3 = C.muted, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left})
 
@@ -1059,11 +1233,15 @@ local function newPage(name, icon)
                 local function set(v, silent)
                     state = v and true or false
                     render(true)
+                    if not silent then Settings.cfgDirty() end
                     if not silent and callback then task.spawn(callback, state) end
                 end
                 local keyEntry = {key = nil, button = keyBtn, getState = function() return state end,
                     setState = function(v) set(v, false) end, label = text}
                 table.insert(keybindEntries, keyEntry)
+                Settings.cfgRegister(title, text, {kind = "toggle", keyEntry = keyEntry,
+                    get = function() return state end,
+                    set = function(v) if type(v) == "boolean" and v ~= state then set(v, false) end end})
                 keyBtn.Activated:Connect(function()
                     playClick()
                     if UIS.TouchEnabled and not UIS.KeyboardEnabled then
@@ -1123,9 +1301,12 @@ local function newPage(name, icon)
                         value = v
                         render(true)
                         callback(value)
+                        Settings.cfgDirty()
                     end
                 end
                 render(false)
+                Settings.cfgRegister(title, text, {kind = "slider", get = function() return value end,
+                    set = function(v) if tonumber(v) then setValue(tonumber(v)) end end})
                 minus.Activated:Connect(function() playClick() setValue(value - step) end)
                 plus.Activated:Connect(function() playClick() setValue(value + step) end)
 
@@ -1180,6 +1361,16 @@ local function newPage(name, icon)
                     Text = "⌄", TextColor3 = C.muted, TextSize = 14, Font = Enum.Font.GothamBold})
                 box.MouseEnter:Connect(function() tween(bs, 0.12, {Color = accent, Transparency = 0.2}) end)
                 box.MouseLeave:Connect(function() tween(bs, 0.12, {Color = C.line, Transparency = 0.4}) end)
+                local item = {kind = "dropdown", get = function() return index end,
+                    set = function(i)
+                        i = math.clamp(math.floor(tonumber(i) or index), 1, #options)
+                        if i ~= index then
+                            index = i
+                            val.Text = options[index]
+                            callback(options[index], index)
+                        end
+                    end}
+                if #options >= 2 then Settings.cfgRegister(title, text, item) end
                 box.Activated:Connect(function()
                     playClick()
                     index = index % #options + 1
@@ -1187,6 +1378,7 @@ local function newPage(name, icon)
                     chev.Rotation = 0
                     tween(chev, 0.25, {Rotation = 360}, Enum.EasingStyle.Back)
                     callback(options[index], index)
+                    Settings.cfgDirty()
                 end)
                 return {
                     Set = function(_, i)
@@ -1195,6 +1387,7 @@ local function newPage(name, icon)
                         val.Text = options[index]
                     end,
                     SetOptions = function(_, newOptions, newIndex)
+                        item.skip = true
                         options = (type(newOptions) == "table" and #newOptions > 0) and newOptions or {"Nenhum veículo listado"}
                         index = math.clamp(tonumber(newIndex) or 1, 1, #options)
                         val.Text = options[index]
@@ -1234,7 +1427,16 @@ local function newPage(name, icon)
                 box.FocusLost:Connect(function()
                     tween(bs, 0.12, {Color = C.line, Transparency = 0.4})
                     callback(box.Text)
+                    Settings.cfgDirty()
                 end)
+                local lowered, skipText = string.lower(text), false
+                for _, w in ipairs({"json", "colar", "pesquis", "nome da função", "anotaç", "waypoint"}) do
+                    if string.find(lowered, w, 1, true) then skipText = true end
+                end
+                if not skipText then
+                    Settings.cfgRegister(title, text, {kind = "text", get = function() return box.Text end,
+                        set = function(t) if type(t) == "string" then box.Text = t callback(t) end end})
+                end
                 return box
             end
 
@@ -1312,23 +1514,57 @@ do
         end
     end)
 
+    -- Ajuda compartilhada: segura valores/atributos numéricos (pelo nome) no maior valor já visto
+    Settings.keepMax = function(holder, terms, store, attrStore)
+        if not holder or not holder.Parent then return end
+        local function like(n)
+            n = string.lower(n)
+            for _, t in ipairs(terms) do
+                if string.find(n, t, 1, true) then return true end
+            end
+            return false
+        end
+        local list = holder:GetDescendants()
+        table.insert(list, holder)
+        for _, d in ipairs(list) do
+            if (d:IsA("IntValue") or d:IsA("NumberValue")) and like(d.Name) then
+                local m = store[d]
+                if not m or d.Value > m then m = d.Value store[d] = m end
+                if d.Value < m then d.Value = m end
+            end
+            if not d:IsA("BasePart") then
+                for name, v in pairs(d:GetAttributes()) do
+                    if type(v) == "number" and like(name) then
+                        local saved = attrStore[d]
+                        if not saved then saved = {} attrStore[d] = saved end
+                        if not saved[name] or v > saved[name] then saved[name] = v end
+                        if v < saved[name] then d:SetAttribute(name, saved[name]) end
+                    end
+                end
+            end
+        end
+    end
+
     local carNoclipEnabled = false
     local carNoclipToggle
     local carNoclipModel, carNoclipConn, carNoclipAddedConn = nil, nil, nil
     local carCollisionSaved = {}
+    local carPartConns = {}
+    local carNoclipSpeed, carHover, carNitro = 60, 3, true
 
     local function getCurrentDrivenCar()
         local character = player.Character
         local hum = character and character:FindFirstChildOfClass("Humanoid")
         local seat = hum and hum.SeatPart
-        if not seat or not seat:IsA("VehicleSeat") or seat.Occupant ~= hum then
-            return nil, nil
-        end
+        if not seat or not (seat:IsA("VehicleSeat") or seat:IsA("Seat")) then return nil end
         local model = seat:FindFirstAncestorOfClass("Model")
-        if not model then return nil, nil end
-        local root = seat.AssemblyRootPart or model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart")
-        if not root or not root:IsA("BasePart") then return nil, nil end
-        return root, model
+        if not model or model == workspace then return nil end
+        while model.Parent and model.Parent ~= workspace and model.Parent:IsA("Model")
+            and not model.Parent:FindFirstChildOfClass("Humanoid") do
+            model = model.Parent
+        end
+        local root = seat.AssemblyRootPart or seat
+        return root, model, seat
     end
 
     local function restoreCarCollision()
@@ -1339,6 +1575,8 @@ do
                 pcall(function() part.CanCollide = oldValue end)
             end
         end
+        for _, c in pairs(carPartConns) do c:Disconnect() end
+        table.clear(carPartConns)
         table.clear(carCollisionSaved)
         carNoclipModel = nil
         carNoclipEnabled = false
@@ -1347,7 +1585,9 @@ do
     local function setCarNoclip(on)
         if on == carNoclipEnabled then return end
         if not on then
+            local r = getCurrentDrivenCar()
             restoreCarCollision()
+            if r then r.AssemblyAngularVelocity = Vector3.zero end
             notify("Noclip do carro desligado • colisões restauradas")
             return
         end
@@ -1359,7 +1599,7 @@ do
             return
         end
         local lowerName = string.lower(model.Name)
-        if string.find(lowerName, "heli", 1, true) or string.find(lowerName, "helicopter", 1, true) then
+        if string.find(lowerName, "heli", 1, true) then
             notify("Noclip do carro não se aplica ao helicóptero")
             if carNoclipToggle then carNoclipToggle:Set(false) end
             return
@@ -1369,65 +1609,113 @@ do
         carNoclipModel = model
         table.clear(carCollisionSaved)
 
-        local function isCriticalVehiclePart(part)
-            if not part or not part:IsA("BasePart") then return true end
-            if part == root or part:IsA("VehicleSeat") or part:IsA("Seat") then
-                return true
-            end
-            local n = string.lower(part.Name)
-
-            local keepTerms = {"wheel", "tire", "tyre", "roda", "pneu",
-                "suspension", "suspensao", "axle", "eixo", "spring", "mola"}
-            for _, term in ipairs(keepTerms) do
-                if string.find(n, term, 1, true) then
-                    return true
-                end
-            end
-            return false
-        end
-
-        local function disablePartCollision(obj)
-            if obj and obj:IsA("BasePart") and not isCriticalVehiclePart(obj) then
-                if carCollisionSaved[obj] == nil then
-                    carCollisionSaved[obj] = obj.CanCollide
-                end
+        -- Todas as partes (inclusive chassi e rodas) perdem colisão. Sem colisão, rodas não
+        -- empurram o carro, então o movimento é guiado aqui: acelerador/volante do banco,
+        -- altura mantida por raycast no chão, carro mantido nivelado.
+        local function disablePart(obj)
+            if obj:IsA("BasePart") then
+                if carCollisionSaved[obj] == nil then carCollisionSaved[obj] = obj.CanCollide end
                 obj.CanCollide = false
+                if not carPartConns[obj] then
+                    carPartConns[obj] = obj:GetPropertyChangedSignal("CanCollide"):Connect(function()
+                        if carNoclipEnabled and obj.CanCollide then obj.CanCollide = false end
+                    end)
+                end
             end
         end
+        for _, obj in ipairs(model:GetDescendants()) do disablePart(obj) end
+        carNoclipAddedConn = model.DescendantAdded:Connect(disablePart)
 
-        for _, obj in ipairs(model:GetDescendants()) do
-            disablePartCollision(obj)
-        end
+        local rayParams = RaycastParams.new()
+        rayParams.FilterType = Enum.RaycastFilterType.Exclude
+        rayParams.FilterDescendantsInstances = {model, player.Character}
+        rayParams.RespectCanCollide = true
+        local startHit = workspace:Raycast(root.Position, Vector3.new(0, -60, 0), rayParams)
+        carHover = startHit and math.clamp(root.Position.Y - startHit.Position.Y, 1, 12) or 3
 
-        carNoclipAddedConn = model.DescendantAdded:Connect(disablePartCollision)
-
-        local refreshClock = 0
-        carNoclipConn = RunService.Heartbeat:Connect(function(dt)
+        carNoclipConn = RunService.Stepped:Connect(function(_, dt)
             if not carNoclipEnabled then return end
-            local currentRoot, currentModel = getCurrentDrivenCar()
-            if not currentRoot or currentModel ~= carNoclipModel then
+            local curRoot, curModel, curSeat = getCurrentDrivenCar()
+            if not curRoot or curModel ~= carNoclipModel then
                 restoreCarCollision()
                 if carNoclipToggle then carNoclipToggle:Set(false) end
                 notify("Noclip desligado • você saiu do carro")
                 return
             end
 
-            refreshClock = refreshClock + dt
-            if refreshClock >= 0.15 then
-                refreshClock = 0
-                for part in pairs(carCollisionSaved) do
-                    if part and part.Parent then
-                        part.CanCollide = false
-                    end
-                end
+            for part in pairs(carCollisionSaved) do
+                if part.Parent then part.CanCollide = false end
             end
+
+            local throttle, steer
+            if curSeat:IsA("VehicleSeat") then
+                throttle, steer = curSeat.ThrottleFloat, curSeat.SteerFloat
+            else
+                throttle = (UIS:IsKeyDown(Enum.KeyCode.W) and 1 or 0) - (UIS:IsKeyDown(Enum.KeyCode.S) and 1 or 0)
+                steer = (UIS:IsKeyDown(Enum.KeyCode.D) and 1 or 0) - (UIS:IsKeyDown(Enum.KeyCode.A) and 1 or 0)
+            end
+
+            local fwd = curSeat.CFrame.LookVector * Vector3.new(1, 0, 1)
+            if fwd.Magnitude < 1e-3 then fwd = curRoot.CFrame.LookVector * Vector3.new(1, 0, 1) end
+            fwd = fwd.Unit
+
+            local cur = curRoot.AssemblyLinearVelocity
+            local topSpeed = carNoclipSpeed * ((carNitro and UIS:IsKeyDown(Enum.KeyCode.LeftShift)) and 1.7 or 1)
+            local response = math.abs(throttle) > 0.05 and 3 or 6
+            local horizontal = Vector3.new(cur.X, 0, cur.Z):Lerp(fwd * throttle * topSpeed, 1 - math.exp(-dt * response))
+
+            -- E sobe, Q desce (Espaço faria o personagem sair do banco)
+            local lift = (UIS:IsKeyDown(Enum.KeyCode.E) and 1 or 0) - (UIS:IsKeyDown(Enum.KeyCode.Q) and 1 or 0)
+            carHover = math.clamp(carHover + lift * dt * 18, 0.5, 80)
+
+            local vy = 0
+            local hit = workspace:Raycast(curRoot.Position, Vector3.new(0, -300, 0), rayParams)
+            if hit then
+                vy = math.clamp((hit.Position.Y + carHover - curRoot.Position.Y) * 8, -50, 50)
+            end
+            curRoot.AssemblyLinearVelocity = Vector3.new(horizontal.X, vy, horizontal.Z)
+
+            local tilt = curRoot.CFrame.UpVector:Cross(Vector3.yAxis) * 6
+            local dirSign = horizontal:Dot(fwd) >= 0 and 1 or -1
+            local yaw = -steer * 1.6 * math.clamp(horizontal.Magnitude / 15, 0, 1) * dirSign
+            curRoot.AssemblyAngularVelocity = Vector3.new(tilt.X, yaw, tilt.Z)
         end)
         notify("Noclip do carro ativado")
     end
 
     local carNoclipCard = sub:Card("Noclip do carro", "🚗", 1)
     carNoclipToggle = carNoclipCard:Toggle("Atravessar paredes com o carro", false, setCarNoclip)
-    carNoclipCard:Note("Aplica noclip na carroceria e preserva banco, rodas e suspensão para manter a física estável. Ao desligar ou sair do banco, as colisões originais são restauradas. O servidor pode limitar o efeito.")
+    Settings.getDrivenCar = getCurrentDrivenCar
+    Settings.setCarNoclip = setCarNoclip
+    Settings.carNoclipOn = function() return carNoclipEnabled end
+    Settings.carNoclipToggle = carNoclipToggle
+    carNoclipCard:Slider("Velocidade do carro (noclip)", 20, 150, 60, function(v) carNoclipSpeed = v end)
+    carNoclipCard:Toggle("Nitro com Shift", true, function(on) carNitro = on end)
+    local carFuelOn = false
+    local fuelMax = setmetatable({}, {__mode = "k"})
+    local fuelAttrMax = setmetatable({}, {__mode = "k"})
+    local FUEL_TERMS = {"fuel", "combust", "gasol", "tank"}
+    carNoclipCard:Toggle("Combustível infinito (cliente)", false, function(on)
+        carFuelOn = on
+        notify(on and "Combustível infinito ativado" or "Combustível infinito desativado")
+    end)
+    task.spawn(function()
+        while gui.Parent do
+            task.wait(0.3)
+            if carFuelOn then
+                local _, model = getCurrentDrivenCar()
+                if model then Settings.keepMax(model, FUEL_TERMS, fuelMax, fuelAttrMax) end
+                local char = player.Character
+                if char then Settings.keepMax(char, FUEL_TERMS, fuelMax, fuelAttrMax) end
+                for _, c in ipairs(player:GetChildren()) do
+                    if not c:IsA("PlayerGui") and not c:IsA("Backpack") and not c:IsA("PlayerScripts") then
+                        Settings.keepMax(c, FUEL_TERMS, fuelMax, fuelAttrMax)
+                    end
+                end
+            end
+        end
+    end)
+    carNoclipCard:Note("Remove a colisão de todo o carro e conduz pelo acelerador e volante do banco, mantendo altura do chão e o carro nivelado. Ao desligar ou sair do banco, as colisões originais voltam. E sobe e Q desce o carro; Shift ativa nitro. Velocidades altas são mais fáceis de o servidor perceber.")
     gui.Destroying:Connect(restoreCarCollision)
 
     local tips = sub:Card("Atalhos", "⌨️", 2)
@@ -1747,10 +2035,24 @@ do
     local aimCfg = {
         Aimbot = false, SilentAim = false, SmoothAim = true,
         SmoothnessAimbot = 8, SmoothnessSilent = 8,
-        Wallcheck = false, Teamcheck = false,
+        Wallcheck = false, Teamcheck = false, Friendcheck = true,
         ShowFOV = false, FOV = 170, AimBodyPart = "Head",
         HitboxDebug = false,
     }
+    Settings.aimCfg = aimCfg
+    -- Cache de amigo por UserId (5s) pra não chamar IsFriendsWith toda frame, pra todo player.
+    local friendCache = {}
+    local function isFriendCached(targetPlayer)
+        local id = targetPlayer.UserId
+        local now = os.clock()
+        local c = friendCache[id]
+        if c and now - c.t < 5 then return c.v end
+        local ok, v = pcall(function() return player:IsFriendsWith(id) end)
+        v = ok and v or false
+        friendCache[id] = {v = v, t = now}
+        return v
+    end
+    Settings.isFriendCached = isFriendCached
     local aimCircle = new("Frame", {
         Name = "KawanAimFOV", AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(aimCfg.FOV, aimCfg.FOV),
@@ -1794,6 +2096,7 @@ do
     local function validAimTarget(target, camera)
         if target == player then return false end
         if aimCfg.Teamcheck and player.Team and target.Team == player.Team then return false end
+        if aimCfg.Friendcheck and isFriendCached(target) then return false end
         local character = target.Character
         local humanoid = character and character:FindFirstChildOfClass("Humanoid")
         local part = getAimPart(character)
@@ -1847,11 +2150,12 @@ do
     aimCard:Slider("Suavidade do Silent Aim", 1, 30, 8, function(v) aimCfg.SmoothnessSilent = v end)
     aimCard:Toggle("Wall Check", false, function(on) aimCfg.Wallcheck = on end)
     aimCard:Toggle("Team Check", false, function(on) aimCfg.Teamcheck = on end)
+    aimCard:Toggle("Friend Check (não mira em amigos)", true, function(on) aimCfg.Friendcheck = on end)
     aimCard:Toggle("Exibir círculo de FOV", false, function(on) aimCfg.ShowFOV = on refreshAimCircle() end)
     aimCard:Slider("Tamanho do FOV", 50, 500, 170, function(v) aimCfg.FOV = v refreshAimCircle() end)
     aimCard:Dropdown("Parte do corpo:", {"Head", "Neck", "Chest", "Abdomen", "LeftArm", "RightArm", "LeftLeg", "RightLeg"}, 1,
         function(value) aimCfg.AimBodyPart = value end)
-    aimCard:Note("A mira é assistência visual de câmera. Silent Aim e hitbox de dano exigem integração legítima com o sistema de armas e validação no servidor.")
+    aimCard:Note("Aimbot move a câmera. Silent Aim redireciona raycast e mouse das armas dentro do FOV; precisa de executor com hookmetamethod.")
 
     -- Configurações experimentais de armas: armazenadas pelo menu, sem alterar
     -- disparos de terceiros. Para efeito real, conecte-as ao código da arma.
@@ -1874,318 +2178,1132 @@ do
     weaponCard:Slider("Distância da Bala Mágica", 10, 500, 100, function(v)
         weaponCfg.MagicBulletRange = v
     end)
-    weaponCard:Note("Experimental: os valores ficam configurados no Kawan Menu, mas não modificam tiros nem redirecionam acertos. Isso depende do sistema de armas do jogo e de validação no servidor.")
+    weaponCard:Note("Tiro Rápido re-dispara a arma equipada enquanto o botão esquerdo está pressionado. Bala Mágica redireciona o tiro para o inimigo mais próximo dentro da distância.")
 
-    local espSub = P.Players:SubTab("👁 ESP")
-    local espCard = espSub:Card("ESP de jogadores", "👁", 1)
-    local espCfg = {
-        Enabled = false, Highlight = false, Names = true, Distance = false,
-        Box = false, Tracers = false, TeamCheck = false, TeamColor = true, Hitbox = false,
-        MaxDistance = 2000, Skeleton = false, Radar = false,
-        SkeletonThickness = 2.2, RadarRange = 500,
-    }
-    local espObjects = {}
-    local radarDots = {}
-    local radarRoot = nil
-    local radarStroke = nil
-    local function ensureRadar()
-        if radarRoot and radarRoot.Parent then return end
-        radarRoot = new("Frame", {
-            Name = "KawanCircularRadar", AnchorPoint = Vector2.new(1, 0),
-            Position = UDim2.new(1, -24, 0, 110), Size = UDim2.fromOffset(184, 184),
-            BackgroundColor3 = Color3.fromRGB(8, 16, 29), BackgroundTransparency = 0.18,
-            BorderSizePixel = 0, Visible = false, ZIndex = 40,
-        }, crossGui)
-        new("UICorner", {CornerRadius = UDim.new(1, 0)}, radarRoot)
-        radarStroke = new("UIStroke", {Color = accent, Thickness = 1.8, Transparency = 0.08}, radarRoot)
-        local center = new("Frame", {Name="RadarCenter", AnchorPoint=Vector2.new(.5,.5), Position=UDim2.fromScale(.5,.5), Size=UDim2.fromOffset(5,5), BackgroundColor3=Color3.fromRGB(255,255,255), BorderSizePixel=0, ZIndex=42}, radarRoot)
-        new("UICorner", {CornerRadius=UDim.new(1,0)}, center)
-        local horizontal = new("Frame", {AnchorPoint=Vector2.new(.5,.5), Position=UDim2.fromScale(.5,.5), Size=UDim2.new(1,-18,0,1), BackgroundColor3=accent, BackgroundTransparency=.55, BorderSizePixel=0, ZIndex=41}, radarRoot)
-        local vertical = new("Frame", {AnchorPoint=Vector2.new(.5,.5), Position=UDim2.fromScale(.5,.5), Size=UDim2.new(0,1,1,-18), BackgroundColor3=accent, BackgroundTransparency=.55, BorderSizePixel=0, ZIndex=41}, radarRoot)
-        local title = new("TextLabel", {Name="RadarTitle", BackgroundTransparency=1, Position=UDim2.new(0,0,0,-22), Size=UDim2.new(1,0,0,18), Font=Enum.Font.GothamBold, Text="KAWAN RADAR", TextColor3=accent, TextSize=11, ZIndex=42}, radarRoot)
+    -- ===== Integração: Silent Aim, Bala Mágica, Tiro Rápido, Vida e Munição infinitas =====
+    local combatExtra = {HitChance = 100, InfHealth = false, InfAmmo = false}
+    local hasHook = type(hookmetamethod) == "function" and type(getnamecallmethod) == "function"
+        and type(checkcaller) == "function"
+    local wrapC = type(newcclosure) == "function" and newcclosure or function(f) return f end
+
+    local function holdingTool()
+        local char = player.Character
+        return char and char:FindFirstChildOfClass("Tool") ~= nil
     end
-    local function setSegment(frame, a, b, color)
-        local delta = b - a
-        local length = delta.Magnitude
-        local mid = (a + b) / 2
-        frame.Visible = length > 1
-        if frame.Visible then
-            frame.Position = UDim2.fromOffset(mid.X, mid.Y)
-            frame.Size = UDim2.fromOffset(length, espCfg.SkeletonThickness)
-            frame.Rotation = math.deg(math.atan2(delta.Y, delta.X))
-            frame.BackgroundColor3 = color
-            frame.BackgroundTransparency = 0.02
-            local outline = frame:FindFirstChildOfClass("UIStroke")
-            if outline then
-                outline.Color = Color3.fromRGB(245, 250, 255)
-                outline.Transparency = 0.58
-                outline.Thickness = 0.7
+
+    local function nearShooter(origin)
+        local cam = workspace.CurrentCamera
+        if cam and (origin - cam.CFrame.Position).Magnitude < 15 then return true end
+        local char = player.Character
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        return root ~= nil and (origin - root.Position).Magnitude < 15
+    end
+
+    local function aimTargetFor(mode)
+        local cam = workspace.CurrentCamera
+        if not cam then return nil end
+        local bestPart, bestScore
+        for _, target in ipairs(Players:GetPlayers()) do
+            if target ~= player and not (aimCfg.Teamcheck and player.Team and target.Team == player.Team)
+                and not (aimCfg.Friendcheck and isFriendCached(target)) then
+                local char = target.Character
+                local hum = char and char:FindFirstChildOfClass("Humanoid")
+                local part = getAimPart(char)
+                if hum and hum.Health > 0 and part then
+                    local score
+                    if mode == "magic" then
+                        local d = (part.Position - cam.CFrame.Position).Magnitude
+                        if d <= weaponCfg.MagicBulletRange then score = d end
+                    else
+                        local ok, p, dist = validAimTarget(target, cam)
+                        if ok then score, part = dist, p end
+                    end
+                    if score and (not bestScore or score < bestScore) then
+                        bestPart, bestScore = part, score
+                    end
+                end
             end
         end
+        return bestPart
     end
-    local skeletonPairs = {
-        {"Head","UpperTorso"}, {"UpperTorso","LowerTorso"},
-        {"UpperTorso","LeftUpperArm"}, {"LeftUpperArm","LeftLowerArm"}, {"LeftLowerArm","LeftHand"},
-        {"UpperTorso","RightUpperArm"}, {"RightUpperArm","RightLowerArm"}, {"RightLowerArm","RightHand"},
-        {"LowerTorso","LeftUpperLeg"}, {"LeftUpperLeg","LeftLowerLeg"}, {"LeftLowerLeg","LeftFoot"},
-        {"LowerTorso","RightUpperLeg"}, {"RightUpperLeg","RightLowerLeg"}, {"RightLowerLeg","RightFoot"},
-    }
-    local skeletonPairsR6 = {
-        {"Head","Torso"}, {"Torso","Left Arm"}, {"Torso","Right Arm"},
-        {"Torso","Left Leg"}, {"Torso","Right Leg"},
-    }
-    local function restoreNativeNameDistance(obj)
-        if not obj or not obj.nativeHumanoid then return end
-        local humanoid = obj.nativeHumanoid
-        local original = obj.nativeNameOriginal
-        if humanoid.Parent and original then
-            pcall(function()
-                humanoid.NameDisplayDistance = original.NameDisplayDistance
-                humanoid.DisplayDistanceType = original.DisplayDistanceType
-            end)
-        end
-        obj.nativeHumanoid = nil
-        obj.nativeNameOriginal = nil
+
+    local lastPick, lastPickT = nil, 0
+    local function pickTarget()
+        if not (aimCfg.SilentAim or weaponCfg.MagicBullet) then return nil end
+        local now = os.clock()
+        if now - lastPickT < 0.05 then return lastPick end
+        lastPickT = now
+        lastPick = nil
+        if math.random(100) > combatExtra.HitChance then return nil end
+        if weaponCfg.MagicBullet then lastPick = aimTargetFor("magic") end
+        if not lastPick and aimCfg.SilentAim then lastPick = aimTargetFor("fov") end
+        return lastPick
     end
-    local function destroyEspObject(obj)
-        if not obj then return end
-        restoreNativeNameDistance(obj)
-        for _, key in ipairs({"highlight", "billboard", "box", "line", "hitbox"}) do
-            local item = obj[key]
-            if item then pcall(function() item:Destroy() end) obj[key] = nil end
-        end
-        if obj.skeleton then
-            for _, segment in ipairs(obj.skeleton) do pcall(function() segment:Destroy() end) end
-            obj.skeleton = nil
-        end
-        if radarDots[obj] then pcall(function() radarDots[obj]:Destroy() end) radarDots[obj] = nil end
+
+    if hasHook then
+        local oldNamecall, oldIndex
+        local okNc = pcall(function()
+            oldNamecall = hookmetamethod(game, "__namecall", wrapC(function(self, ...)
+                if not checkcaller() then
+                    local method = getnamecallmethod()
+                    if self == workspace and (aimCfg.SilentAim or weaponCfg.MagicBullet) and holdingTool() then
+                        if method == "Raycast" then
+                            local origin, dir, params = ...
+                            if typeof(origin) == "Vector3" and typeof(dir) == "Vector3"
+                                and dir.Magnitude > 20 and nearShooter(origin) then
+                                local part = pickTarget()
+                                if part then
+                                    return oldNamecall(self, origin, (part.Position - origin).Unit * dir.Magnitude, params)
+                                end
+                            end
+                        elseif method == "FindPartOnRay" or method == "FindPartOnRayWithIgnoreList"
+                            or method == "FindPartOnRayWithWhitelist" then
+                            local ray = ...
+                            if typeof(ray) == "Ray" and ray.Direction.Magnitude > 20 and nearShooter(ray.Origin) then
+                                local part = pickTarget()
+                                if part then
+                                    return oldNamecall(self,
+                                        Ray.new(ray.Origin, (part.Position - ray.Origin).Unit * ray.Direction.Magnitude),
+                                        select(2, ...))
+                                end
+                            end
+                        end
+                    elseif combatExtra.InfHealth and method == "FireServer" and typeof(self) == "Instance"
+                        and self:IsA("RemoteEvent") then
+                        -- descarta só relatórios de dano de queda/afogamento (não mexe nos remotes de tiro)
+                        local n = string.lower(self.Name)
+                        if string.find(n, "fall", 1, true) or string.find(n, "queda", 1, true)
+                            or string.find(n, "drown", 1, true) or string.find(n, "afog", 1, true) then
+                            return
+                        end
+                    end
+                end
+                return oldNamecall(self, ...)
+            end))
+        end)
+        local mouse = player:GetMouse()
+        local okIdx = pcall(function()
+            oldIndex = hookmetamethod(game, "__index", wrapC(function(self, key)
+                if self == mouse and (key == "Hit" or key == "Target") and not checkcaller()
+                    and (aimCfg.SilentAim or weaponCfg.MagicBullet) and holdingTool() then
+                    local part = pickTarget()
+                    if part then
+                        if key == "Hit" then return CFrame.new(part.Position) end
+                        return part
+                    end
+                end
+                return oldIndex(self, key)
+            end))
+        end)
+        if not okNc and not okIdx then hasHook = false end
     end
-    local function clearESP()
-        for target, obj in pairs(espObjects) do
-            destroyEspObject(obj)
-            espObjects[target] = nil
+
+    -- Tiro Rápido: re-dispara a ferramenta equipada enquanto o botão esquerdo está pressionado
+    local fireHeld = false
+    UIS.InputBegan:Connect(function(input, processed)
+        if processed or input.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
+        fireHeld = true
+        task.spawn(function()
+            while fireHeld and weaponCfg.RapidFire and gui.Parent do
+                local char = player.Character
+                local tool = char and char:FindFirstChildOfClass("Tool")
+                if tool then pcall(function() tool:Activate() end) end
+                task.wait(weaponCfg.FireInterval)
+            end
+        end)
+    end)
+    UIS.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then fireHeld = false end
+    end)
+
+    do
+    -- Munição infinita: segura valores/atributos de munição no maior valor visto (reativo + varredura)
+    local AMMO_TERMS = {"ammo", "muni", "bullet", "bala", "clip", "carreg", "cartu", "reserva", "reserve"}
+    local function ammoLike(name)
+        name = string.lower(name)
+        for _, term in ipairs(AMMO_TERMS) do
+            if string.find(name, term, 1, true) then return true end
         end
-        if radarRoot then radarRoot.Visible = false end
+        return false
     end
-    local function makeOverlayFrame(name, parent)
-        local frame = new("Frame", {
-            Name = name, BorderSizePixel = 0, BackgroundTransparency = 1,
-            Visible = false, ZIndex = 30,
-        }, parent)
-        local stroke = new("UIStroke", {Color = accent, Thickness = 1.6, Transparency = 0.05}, frame)
-        return frame, stroke
-    end
-    
-    local function applyNativeNameDistance(obj, humanoid)
-        if obj.nativeHumanoid ~= humanoid then
-            restoreNativeNameDistance(obj)
-            obj.nativeHumanoid = humanoid
-            obj.nativeNameOriginal = {
-                NameDisplayDistance = humanoid.NameDisplayDistance,
-                DisplayDistanceType = humanoid.DisplayDistanceType,
-            }
-        end
-        pcall(function()
-            humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.Subject
-            humanoid.NameDisplayDistance = espCfg.MaxDistance
+    local ammoMax = setmetatable({}, {__mode = "k"})
+    local ammoConns = setmetatable({}, {__mode = "k"})
+    local ammoAttrMax = setmetatable({}, {__mode = "k"})
+    local ammoAttrConns = setmetatable({}, {__mode = "k"})
+
+    local function hookAmmoValue(d)
+        if ammoConns[d] then return end
+        ammoMax[d] = d.Value
+        ammoConns[d] = d:GetPropertyChangedSignal("Value"):Connect(function()
+            if not combatExtra.InfAmmo then return end
+            local m = ammoMax[d]
+            if d.Value > m then ammoMax[d] = d.Value
+            elseif d.Value < m then d.Value = m end
         end)
     end
-    local function updateESP()
-        if not espCfg.Enabled then clearESP() return end
-        local now = os.clock()
-        local camera = workspace.CurrentCamera
-        local myChar = player.Character
-        local myRoot = myChar and (myChar:FindFirstChild("HumanoidRootPart") or myChar:FindFirstChild("Head"))
-        local viewport = camera and camera.ViewportSize
-        for _, target in ipairs(Players:GetPlayers()) do
-            if target == player then continue end
-            local character = target.Character
-            local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-            local head = character and character:FindFirstChild("Head")
-            local root = character and (character:FindFirstChild("HumanoidRootPart") or head)
-            local sameTeam = espCfg.TeamCheck and player.Team ~= nil and target.Team == player.Team
-            local distance = (myRoot and root) and (myRoot.Position - root.Position).Magnitude or math.huge
-            if not character or not humanoid or humanoid.Health <= 0 or not head or not root
-                or sameTeam or distance > espCfg.MaxDistance then
-                if espObjects[target] then destroyEspObject(espObjects[target]) espObjects[target] = nil end
-                continue
-            end
-            local obj = espObjects[target] or {}
-            espObjects[target] = obj
-            local color = (espCfg.TeamColor and target.Team) and target.Team.TeamColor.Color or accent
-            if espCfg.Highlight then
-                if not obj.highlight or not obj.highlight.Parent then
-                    obj.highlight = new("Highlight", {
-                        Name = "KawanPlayerESP", Adornee = character, DepthMode = Enum.HighlightDepthMode.AlwaysOnTop,
-                        FillColor = color, OutlineColor = Color3.fromRGB(235, 248, 255),
-                        FillTransparency = 0.78, OutlineTransparency = 0.08,
-                    }, character)
-                else
-                    obj.highlight.Adornee = character
-                    obj.highlight.FillColor = color
-                end
-            elseif obj.highlight then obj.highlight:Destroy() obj.highlight = nil end
-            if espCfg.Names then
-                applyNativeNameDistance(obj, humanoid)
-            else
-                restoreNativeNameDistance(obj)
-            end
-            if espCfg.Hitbox then
-                local part = getAimPart(character) or head
-                if not obj.hitbox or not obj.hitbox.Parent then
-                    obj.hitbox = new("BoxHandleAdornment", {
-                        Name = "KawanHitboxVisual", Adornee = part, AlwaysOnTop = true,
-                        ZIndex = 8, Size = part.Size + Vector3.new(0.12, 0.12, 0.12),
-                        Color3 = Color3.fromRGB(70, 170, 255), Transparency = 0.48,
-                    }, workspace)
-                else
-                    obj.hitbox.Adornee = part
-                    obj.hitbox.Size = part.Size + Vector3.new(0.12, 0.12, 0.12)
-                end
-            elseif obj.hitbox then obj.hitbox:Destroy() obj.hitbox = nil end
-            if camera and viewport and espCfg.Box then
-                if not obj.box or not obj.box.Parent then
-                    obj.box, obj.boxStroke = makeOverlayFrame("KawanBoxESP", crossGui)
-                    obj.boxStroke.Thickness = 1.6
-                end
-                local cf, size = character:GetBoundingBox()
-                local minX, minY, maxX, maxY = math.huge, math.huge, -math.huge, -math.huge
-                local anyFront = false
-                for x = -1, 1, 2 do for y = -1, 1, 2 do for z = -1, 1, 2 do
-                    local corner = (cf * CFrame.new(size.X*x/2, size.Y*y/2, size.Z*z/2)).Position
-                    local point = camera:WorldToViewportPoint(corner)
-                    if point.Z > 0 then
-                        anyFront = true
-                        minX, minY = math.min(minX, point.X), math.min(minY, point.Y)
-                        maxX, maxY = math.max(maxX, point.X), math.max(maxY, point.Y)
-                    end
-                end end end
-                local w, h = maxX - minX, maxY - minY
-                local show = anyFront and w > 2 and h > 2 and maxX >= 0 and minX <= viewport.X and maxY >= 0 and minY <= viewport.Y
-                obj.box.Visible = show
-                if show then
-                    obj.box.Position, obj.box.Size = UDim2.fromOffset(minX, minY), UDim2.fromOffset(w, h)
-                    obj.boxStroke.Color = color
-                end
-            elseif obj.box then obj.box.Visible = false end
-            if camera and viewport and espCfg.Tracers then
-                if not obj.line or not obj.line.Parent then
-                    obj.line = new("Frame", {Name = "KawanTracerESP", BorderSizePixel = 0,
-                        AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = color,
-                        Visible = false, ZIndex = 29}, crossGui)
-                end
-                local point, visible = camera:WorldToViewportPoint(root.Position)
-                local sx, sy = viewport.X / 2, viewport.Y
-                local dx, dy = point.X - sx, point.Y - sy
-                local length = math.sqrt(dx*dx + dy*dy)
-                local show = visible and point.Z > 0 and length > 1
-                obj.line.Visible = show
-                if show then
-                    obj.line.BackgroundColor3 = color
-                    obj.line.Position = UDim2.fromOffset((sx + point.X)/2, (sy + point.Y)/2)
-                    obj.line.Size = UDim2.fromOffset(length, 1.5)
-                    obj.line.Rotation = math.deg(math.atan2(dy, dx))
-                end
-            elseif obj.line then obj.line.Visible = false end
-
-            if camera and viewport and espCfg.Skeleton then
-                local isR6 = character:FindFirstChild("Torso") ~= nil
-                local pairsList = isR6 and skeletonPairsR6 or skeletonPairs
-                if not obj.skeleton or #obj.skeleton ~= #pairsList then
-                    if obj.skeleton then for _, segment in ipairs(obj.skeleton) do segment:Destroy() end end
-                    obj.skeleton = {}
-                    for index = 1, #pairsList do
-                        local segment = new("Frame", {
-                            Name = "KawanSkeletonLine", AnchorPoint = Vector2.new(.5,.5),
-                            BorderSizePixel = 0, BackgroundTransparency = 0.02,
-                            Visible = false, ZIndex = 31,
-                        }, crossGui)
-                        new("UICorner", {CornerRadius = UDim.new(1, 0)}, segment)
-                        new("UIStroke", {
-                            Color = Color3.fromRGB(245,250,255),
-                            Thickness = 0.7, Transparency = 0.58,
-                        }, segment)
-                        table.insert(obj.skeleton, segment)
+    local function hookAmmoAttr(inst, attr, value)
+        local saved = ammoAttrMax[inst]
+        if not saved then saved = {} ammoAttrMax[inst] = saved end
+        if saved[attr] ~= nil then return end
+        saved[attr] = value
+        local conns = ammoAttrConns[inst]
+        if not conns then conns = {} ammoAttrConns[inst] = conns end
+        conns[attr] = inst:GetAttributeChangedSignal(attr):Connect(function()
+            if not combatExtra.InfAmmo then return end
+            local v = inst:GetAttribute(attr)
+            if type(v) ~= "number" then return end
+            if v > saved[attr] then saved[attr] = v
+            elseif v < saved[attr] then inst:SetAttribute(attr, saved[attr]) end
+        end)
+    end
+    task.spawn(function()
+        while gui.Parent do
+            task.wait(0.25)
+            if combatExtra.InfAmmo then
+                local holders = {}
+                if player.Character then table.insert(holders, player.Character) end
+                local backpack = player:FindFirstChildOfClass("Backpack")
+                if backpack then table.insert(holders, backpack) end
+                for _, c in ipairs(player:GetChildren()) do
+                    if not c:IsA("PlayerGui") and not c:IsA("Backpack") and not c:IsA("PlayerScripts") then
+                        table.insert(holders, c)
                     end
                 end
-                for index, pair in ipairs(pairsList) do
-                    local partA, partB = character:FindFirstChild(pair[1]), character:FindFirstChild(pair[2])
-                    local segment = obj.skeleton[index]
-                    if partA and partB then
-                        local a, aFront = camera:WorldToViewportPoint(partA.Position)
-                        local b, bFront = camera:WorldToViewportPoint(partB.Position)
-                        if aFront and bFront and a.Z > 0 and b.Z > 0 then
-                            setSegment(segment, Vector2.new(a.X,a.Y), Vector2.new(b.X,b.Y), color)
-                        else segment.Visible = false end
-                    else segment.Visible = false end
+                for _, holder in ipairs(holders) do
+                    local list = holder:GetDescendants()
+                    table.insert(list, holder)
+                    for _, d in ipairs(list) do
+                        if (d:IsA("IntValue") or d:IsA("NumberValue")) and ammoLike(d.Name) then
+                            hookAmmoValue(d)
+                            if d.Value < ammoMax[d] then d.Value = ammoMax[d] end
+                        end
+                        if not d:IsA("BasePart") then
+                            for attr, v in pairs(d:GetAttributes()) do
+                                if type(v) == "number" and ammoLike(attr) then
+                                    hookAmmoAttr(d, attr, v)
+                                    local saved = ammoAttrMax[d]
+                                    if v < saved[attr] then d:SetAttribute(attr, saved[attr]) end
+                                end
+                            end
+                        end
+                    end
                 end
-            elseif obj.skeleton then
-                for _, segment in ipairs(obj.skeleton) do segment.Visible = false end
-            end
-
-            if espCfg.Radar and myRoot then
-                ensureRadar()
-                radarRoot.Visible = true
-                local localPos = myRoot.CFrame:PointToObjectSpace(root.Position)
-                local radarRadius = 76
-                local range = math.max(1, espCfg.RadarRange)
-                local radarVector = Vector2.new(localPos.X / range, -localPos.Z / range)
-                if radarVector.Magnitude > 1 then radarVector = radarVector.Unit end
-                local px = radarVector.X * radarRadius
-                local py = radarVector.Y * radarRadius
-                local dot = radarDots[obj]
-                if not dot or not dot.Parent then
-                    dot = new("Frame", {Name="KawanRadarPlayer", AnchorPoint=Vector2.new(.5,.5), Size=UDim2.fromOffset(7,7), BorderSizePixel=0, ZIndex=43}, radarRoot)
-                    new("UICorner", {CornerRadius=UDim.new(1,0)}, dot)
-                    radarDots[obj] = dot
-                end
-                dot.Position = UDim2.new(.5, px, .5, py)
-                dot.BackgroundColor3 = color
-                dot.Visible = true
-            else
-                if radarDots[obj] then radarDots[obj].Visible = false end
             end
         end
-        if not espCfg.Radar and radarRoot then radarRoot.Visible = false end
-        for target, obj in pairs(espObjects) do
-            if target.Parent ~= Players then destroyEspObject(obj) espObjects[target] = nil end
+    end)
+    end
+
+    do
+    -- Vida infinita (cliente): trava a vida do Humanoid no máximo
+    local healthConn
+    local function bindHealth(char)
+        if healthConn then healthConn:Disconnect() healthConn = nil end
+        local hum = char and char:WaitForChild("Humanoid", 5)
+        if not hum then return end
+        healthConn = hum.HealthChanged:Connect(function(h)
+            if combatExtra.InfHealth and h > 0 and h < hum.MaxHealth then hum.Health = hum.MaxHealth end
+        end)
+    end
+    task.spawn(bindHealth, player.Character)
+    player.CharacterAdded:Connect(function(c) task.spawn(bindHealth, c) end)
+    gui.Destroying:Connect(function() if healthConn then healthConn:Disconnect() end end)
+    end
+
+    local extraCard = aimSub:Card("🛡️ Sobrevivência e munição", "🛡️", 1)
+    extraCard:Toggle("Vida infinita (cliente)", false, function(on)
+        combatExtra.InfHealth = on
+        local char = player.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if on and hum and hum.Health > 0 then hum.Health = hum.MaxHealth end
+        notify(on and "Vida infinita ativada" or "Vida infinita desativada")
+    end)
+    extraCard:Toggle("Munição infinita (cliente)", false, function(on)
+        combatExtra.InfAmmo = on
+        notify(on and "Munição infinita ativada" or "Munição infinita desativada")
+    end)
+    extraCard:Slider("Chance de acerto do Silent Aim (%)", 10, 100, 100, function(v) combatExtra.HitChance = v end)
+    do
+
+    -- ===== Extras: auto-reviver, necessidades travadas, hitbox maior =====
+    local extra2 = {AutoRevive = false, LockNeeds = false, Hitbox = false, HitboxSize = 8}
+    local lastCFrame, prevCFrame, aliveStamp, deathCFrame = nil, nil, 0, nil
+    local DOWN_TERMS = {"caido", "caído", "downed", "knocked", "knockout", "ragdoll", "unconscious", "desmaiado"}
+    local NEED_TERMS = {"fome", "sede", "hunger", "thirst", "stamina", "estamina", "energia", "energy"}
+    local needsMax = setmetatable({}, {__mode = "k"})
+    local needsAttrMax = setmetatable({}, {__mode = "k"})
+
+    local function downLike(n)
+        n = string.lower(n)
+        for _, t in ipairs(DOWN_TERMS) do
+            if string.find(n, t, 1, true) then return true end
+        end
+        return false
+    end
+    local function clearDownFlags(inst, deep)
+        if not inst then return end
+        for name, v in pairs(inst:GetAttributes()) do
+            if v == true and downLike(name) then inst:SetAttribute(name, false) end
+        end
+        if deep then
+            for _, d in ipairs(inst:GetDescendants()) do
+                if d:IsA("BoolValue") and d.Value and downLike(d.Name) then d.Value = false end
+            end
+        elseif inst:IsA("BoolValue") and inst.Value and downLike(inst.Name) then
+            inst.Value = false
         end
     end
-    espCard:Toggle("Ativar ESP", false, function(on) espCfg.Enabled = on if not on then clearESP() end end)
-    espCard:Toggle("Player ESP (destaque através de paredes)", false, function(on) espCfg.Highlight = on end)
-    espCard:Toggle("Name ESP (nome nativo em maior distância)", true, function(on) espCfg.Names = on end)
-    espCard:Toggle("Box ESP (caixa 2D)", false, function(on) espCfg.Box = on end)
-    espCard:Toggle("Line ESP (linha até o jogador)", false, function(on) espCfg.Tracers = on end)
-    espCard:Toggle("Skeleton ESP (linhas)", false, function(on) espCfg.Skeleton = on end)
-    espCard:Slider("Espessura do Skeleton", 1, 6, 2.2, function(v) espCfg.SkeletonThickness = v end)
-    espCard:Toggle("Radar circular", false, function(on) espCfg.Radar = on if on then ensureRadar() else if radarRoot then radarRoot.Visible = false end end end)
-    espCard:Slider("Alcance do Radar", 100, 3000, 500, function(v) espCfg.RadarRange = v end)
-    espCard:Toggle("Team Check (cor por equipe)", true, function(on) espCfg.TeamColor = on end)
-    espCard:Toggle("Ocultar aliados", false, function(on) espCfg.TeamCheck = on end)
-    espCard:Toggle("Hitbox ESP (parte selecionada)", false, function(on) espCfg.Hitbox = on end)
-    espCard:Slider("Distância máxima do ESP", 100, 3000, 2000, function(v) espCfg.MaxDistance = v end)
-    espCard:Note("Name ESP ajusta a distância do nome nativo do Humanoid, sem criar etiquetas extras. Se o servidor/anti-cheat bloquear alterações locais, será necessário permitir isso no jogo. Hitbox ESP é somente visual.")
-    Players.PlayerAdded:Connect(function() if espCfg.Enabled then task.defer(updateESP) end end)
-    Players.PlayerRemoving:Connect(function(target)
-        if espObjects[target] then destroyEspObject(espObjects[target]) espObjects[target] = nil end
-    end)
-    local espRenderConnection = RunService.RenderStepped:Connect(updateESP)
-    gui.Destroying:Connect(function()
-        if espRenderConnection then espRenderConnection:Disconnect() end
-        clearESP()
-        if radarRoot then radarRoot:Destroy() radarRoot = nil end
-    end)
-    table.insert(accentHooks, function()
-        for target, obj in pairs(espObjects) do
-            local color = (espCfg.TeamColor and target.Team) and target.Team.TeamColor.Color or accent
-            if obj.highlight then obj.highlight.FillColor = color end
-            if obj.boxStroke then obj.boxStroke.Color = color end
-            if obj.line then obj.line.BackgroundColor3 = color end
-            if obj.skeleton then for _, segment in ipairs(obj.skeleton) do segment.BackgroundColor3 = color end end
-            if radarDots[obj] then radarDots[obj].BackgroundColor3 = color end
+
+    local function onCharacterRevive(char)
+        local hum = char:WaitForChild("Humanoid", 10)
+        local root = char:WaitForChild("HumanoidRootPart", 10)
+        if not hum or not root then return end
+        hum.Died:Connect(function() deathCFrame = prevCFrame or lastCFrame end)
+        if extra2.AutoRevive and deathCFrame then
+            local target = deathCFrame
+            deathCFrame = nil
+            task.wait(0.7)
+            if root.Parent and hum.Health > 0 then
+                root.CFrame = target + Vector3.new(0, 3, 0)
+                notify("Auto-reviver: de volta ao local da morte")
+            end
         end
-        if radarStroke then radarStroke.Color = accent end
+    end
+    task.spawn(function() if player.Character then onCharacterRevive(player.Character) end end)
+    player.CharacterAdded:Connect(onCharacterRevive)
+
+    task.spawn(function()
+        while gui.Parent do
+            task.wait(0.25)
+            local char = player.Character
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            local root = char and char:FindFirstChild("HumanoidRootPart")
+            if hum and root and hum.Health > 0 then
+                local now = os.clock()
+                if now - aliveStamp >= 1 then
+                    prevCFrame, lastCFrame, aliveStamp = lastCFrame, root.CFrame, now
+                end
+                if extra2.AutoRevive then
+                    clearDownFlags(char, true)
+                    clearDownFlags(player, false)
+                    for _, c in ipairs(player:GetChildren()) do
+                        if not c:IsA("PlayerGui") and not c:IsA("Backpack") and not c:IsA("PlayerScripts") then
+                            clearDownFlags(c, true)
+                        end
+                    end
+                    local st = hum:GetState()
+                    if st == Enum.HumanoidStateType.FallingDown or st == Enum.HumanoidStateType.Ragdoll then
+                        hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+                    end
+                end
+            end
+            if extra2.LockNeeds then
+                if char then Settings.keepMax(char, NEED_TERMS, needsMax, needsAttrMax) end
+                for _, c in ipairs(player:GetChildren()) do
+                    if not c:IsA("PlayerGui") and not c:IsA("Backpack") and not c:IsA("PlayerScripts") then
+                        Settings.keepMax(c, NEED_TERMS, needsMax, needsAttrMax)
+                    end
+                end
+            end
+        end
     end)
+
+    local hitboxOriginal = setmetatable({}, {__mode = "k"})
+    local function restoreHitboxes()
+        for part, data in pairs(hitboxOriginal) do
+            if part.Parent then
+                part.Size, part.Transparency, part.CanCollide = data.Size, data.Transparency, data.CanCollide
+            end
+            hitboxOriginal[part] = nil
+        end
+    end
+    task.spawn(function()
+        while gui.Parent do
+            task.wait(0.2)
+            if extra2.Hitbox then
+                for _, target in ipairs(Players:GetPlayers()) do
+                    if target ~= player and not (aimCfg.Teamcheck and player.Team and target.Team == player.Team)
+                and not (aimCfg.Friendcheck and isFriendCached(target)) then
+                        local char = target.Character
+                        local hum = char and char:FindFirstChildOfClass("Humanoid")
+                        local part = char and char:FindFirstChild("HumanoidRootPart")
+                        if part and hum and hum.Health > 0 then
+                            if not hitboxOriginal[part] then
+                                hitboxOriginal[part] = {Size = part.Size, Transparency = part.Transparency,
+                                    CanCollide = part.CanCollide}
+                            end
+                            local s = extra2.HitboxSize
+                            part.Size = Vector3.new(s, s, s)
+                            part.Transparency = Settings.recording and 1 or 0.85
+                            part.CanCollide = false
+                        end
+                    end
+                end
+            end
+        end
+    end)
+    gui.Destroying:Connect(restoreHitboxes)
+
+    local extraCard2 = aimSub:Card("♻️ Revive, necessidades e hitbox", "♻️", 2)
+    extraCard2:Toggle("Auto-reviver (volta ao local da morte)", false, function(on)
+        extra2.AutoRevive = on
+        notify(on and "Auto-reviver ativado" or "Auto-reviver desativado")
+    end)
+    extraCard2:Toggle("Estamina, fome e sede travadas (cliente)", false, function(on)
+        extra2.LockNeeds = on
+        notify(on and "Necessidades travadas" or "Necessidades liberadas")
+    end)
+    extraCard2:Toggle("Hitbox maior nos inimigos (cliente)", false, function(on)
+        extra2.Hitbox = on
+        if not on then restoreHitboxes() end
+        notify(on and "Hitbox maior ativada" or "Hitbox restaurada")
+    end)
+    extraCard2:Slider("Tamanho da hitbox", 2, 25, 8, function(v) extra2.HitboxSize = v end)
+    extraCard2:Note("Auto-reviver: não ressuscita no servidor. Quando você renasce, ele te devolve ao ponto onde morreu e limpa localmente flags de caído/ragdoll. Necessidades: só funcionam se o jogo guardar esses valores no cliente; se fome/sede contarem para cima, deixe desligado. Hitbox: só muda o que o seu cliente enxerga, então depende de o jogo validar o tiro no cliente.")
+    end
+
+    do
+    -- ===== Arma: sem recuo/dispersão e troca de som dos tiros =====
+    local gunCfg = {NoRecoil = false, SoundOn = false, SoundId = "", Vol = 100, Pitch = 100}
+    local RECOIL_TERMS = {"recoil", "recuo", "kick", "spread", "dispers", "sway", "bloom", "camshake", "screenshake"}
+    local function recoilLike(n)
+        n = string.lower(tostring(n))
+        for _, t in ipairs(RECOIL_TERMS) do
+            if string.find(n, t, 1, true) then return true end
+        end
+        return false
+    end
+    local recoilTbl = setmetatable({}, {__mode = "k"})
+    local recoilVal = setmetatable({}, {__mode = "k"})
+    local recoilAttr = setmetatable({}, {__mode = "k"})
+    local recoilConns = setmetatable({}, {__mode = "k"})
+    local recoilSeen = setmetatable({}, {__mode = "k"})
+
+    local function zeroTable(t, depth, seen)
+        if depth > 3 or seen[t] then return end
+        seen[t] = true
+        for k, v in pairs(t) do
+            if type(k) == "string" and recoilLike(k) then
+                local zero
+                if type(v) == "number" then zero = 0
+                elseif typeof(v) == "Vector3" then zero = Vector3.zero
+                elseif typeof(v) == "Vector2" then zero = Vector2.zero end
+                if zero ~= nil then
+                    local saved = recoilTbl[t]
+                    if not saved then saved = {} recoilTbl[t] = saved end
+                    if saved[k] == nil then saved[k] = v end
+                    pcall(function() t[k] = zero end)
+                end
+            elseif type(v) == "table" then
+                zeroTable(v, depth + 1, seen)
+            end
+        end
+    end
+    local function requireAndZero(moduleScript)
+        recoilSeen[moduleScript] = true
+        local ok, mod = pcall(require, moduleScript)
+        if ok and type(mod) == "table" then zeroTable(mod, 0, {}) end
+    end
+    local function applyNoRecoil(tool)
+        local list = tool:GetDescendants()
+        table.insert(list, tool)
+        for _, d in ipairs(list) do
+            if (d:IsA("IntValue") or d:IsA("NumberValue")) and recoilLike(d.Name) then
+                if recoilVal[d] == nil then recoilVal[d] = d.Value end
+                if d.Value ~= 0 then d.Value = 0 end
+                if not recoilConns[d] then
+                    recoilConns[d] = d:GetPropertyChangedSignal("Value"):Connect(function()
+                        if gunCfg.NoRecoil and d.Value ~= 0 then d.Value = 0 end
+                    end)
+                end
+            elseif d:IsA("ModuleScript") and not recoilSeen[d] then
+                requireAndZero(d)
+            end
+            if not d:IsA("BasePart") then
+                for attr, v in pairs(d:GetAttributes()) do
+                    if type(v) == "number" and recoilLike(attr) and v ~= 0 then
+                        local saved = recoilAttr[d]
+                        if not saved then saved = {} recoilAttr[d] = saved end
+                        if saved[attr] == nil then saved[attr] = v end
+                        d:SetAttribute(attr, 0)
+                    end
+                end
+            end
+        end
+        if not recoilSeen[tool] then
+            recoilSeen[tool] = true
+            local tname = string.lower(tool.Name)
+            for _, d in ipairs(game:GetService("ReplicatedStorage"):GetDescendants()) do
+                if d:IsA("ModuleScript") and not recoilSeen[d] and string.find(string.lower(d.Name), tname, 1, true) then
+                    requireAndZero(d)
+                end
+            end
+        end
+    end
+    local function restoreRecoil()
+        for t, saved in pairs(recoilTbl) do
+            for k, v in pairs(saved) do pcall(function() t[k] = v end) end
+            recoilTbl[t] = nil
+        end
+        for d, v in pairs(recoilVal) do
+            if d.Parent then d.Value = v end
+            recoilVal[d] = nil
+        end
+        for inst, saved in pairs(recoilAttr) do
+            for attr, v in pairs(saved) do pcall(function() inst:SetAttribute(attr, v) end) end
+            recoilAttr[inst] = nil
+        end
+    end
+
+    local sndOrig = setmetatable({}, {__mode = "k"})
+    local SKIP_SND = {"reload", "recarreg", "equip", "draw", "empty", "vazio", "click", "pump", "bolt"}
+    local function normSoundId(s)
+        s = (tostring(s or ""):gsub("%s+", ""))
+        if s == "" then return "" end
+        if s:match("^%d+$") then return "rbxassetid://" .. s end
+        return s
+    end
+    local function patchSound(snd)
+        if not snd:IsA("Sound") then return end
+        local lname = string.lower(snd.Name)
+        for _, w in ipairs(SKIP_SND) do
+            if string.find(lname, w, 1, true) then return end
+        end
+        local o = sndOrig[snd]
+        if not o then
+            o = {Id = snd.SoundId, Vol = snd.Volume, Speed = snd.PlaybackSpeed}
+            sndOrig[snd] = o
+        end
+        local id = normSoundId(gunCfg.SoundId)
+        if id ~= "" and snd.SoundId ~= id then snd.SoundId = id end
+        snd.Volume = o.Vol * gunCfg.Vol / 100
+        snd.PlaybackSpeed = o.Speed * gunCfg.Pitch / 100
+    end
+    local function restoreSounds()
+        for snd, o in pairs(sndOrig) do
+            if snd.Parent then
+                snd.SoundId, snd.Volume, snd.PlaybackSpeed = o.Id, o.Vol, o.Speed
+            end
+            sndOrig[snd] = nil
+        end
+    end
+
+    local hookedTool, hookedConn
+    task.spawn(function()
+        while gui.Parent do
+            task.wait(0.25)
+            local char = player.Character
+            local tool = char and char:FindFirstChildOfClass("Tool")
+            if tool and gunCfg.NoRecoil then applyNoRecoil(tool) end
+            if tool and gunCfg.SoundOn then
+                if tool ~= hookedTool then
+                    if hookedConn then hookedConn:Disconnect() end
+                    hookedTool = tool
+                    hookedConn = tool.DescendantAdded:Connect(function(d)
+                        if gunCfg.SoundOn then patchSound(d) end
+                    end)
+                end
+                for _, d in ipairs(tool:GetDescendants()) do patchSound(d) end
+            end
+        end
+    end)
+
+    local gunCard = aimSub:Card("🔫 Arma: recuo e som", "🔫", 2)
+    gunCard:Toggle("Sem recuo e dispersão (cliente)", false, function(on)
+        gunCfg.NoRecoil = on
+        if not on then restoreRecoil() end
+        notify(on and "Sem recuo ativado" or "Recuo restaurado")
+    end)
+    gunCard:Toggle("Trocar som dos tiros", false, function(on)
+        gunCfg.SoundOn = on
+        if not on then restoreSounds() end
+        notify(on and "Som dos tiros personalizado" or "Sons originais restaurados")
+    end)
+    gunCard:TextBox("ID do som (número ou rbxassetid://):", "Vazio mantém o som original", "", function(t)
+        gunCfg.SoundId = t
+    end)
+    gunCard:Slider("Volume do tiro (%)", 0, 300, 100, function(v) gunCfg.Vol = v end)
+    gunCard:Slider("Tom do tiro (%)", 50, 200, 100, function(v) gunCfg.Pitch = v end)
+    gunCard:Note("Sem recuo zera valores, atributos e campos de módulo da arma equipada com nomes como recoil, recuo, kick, spread e sway. Se o recuo for aplicado direto na câmera por um script do jogo, isso não pega. Som: troca só sons que ficam dentro da ferramenta; o ID precisa ser um áudio que o jogo consiga tocar.")
+    end
+
+    extraCard:Note(hasHook
+        and "Vida e munição agem no cliente: só valem se o jogo calcular isso localmente. Silent Aim e Bala Mágica redirecionam raycast e mouse das armas. Chance abaixo de 100% deixa o padrão de acerto menos perfeito."
+        or "Seu executor não tem hookmetamethod/getnamecallmethod/checkcaller: Silent Aim e Bala Mágica ficam indisponíveis. Vida e munição infinitas continuam funcionando no cliente.")
+
+    do
+    -- ===== Teleporte até jogadores =====
+    local tpSub = P.Players:SubTab("📍 Teleporte")
+    local tpCard = tpSub:Card("Teleporte até jogador", "📍", 1)
+    local tpCfg = {Gradual = true, Speed = 70}
+    local tpTargets, tpSelected, tpBack, tpBusy = {}, 1, nil, false
+    local tpDropdown
+
+    local function tpRefresh()
+        local prev = tpTargets[tpSelected] and tpTargets[tpSelected].Name
+        tpTargets = {}
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= player then table.insert(tpTargets, p) end
+        end
+        table.sort(tpTargets, function(a, b) return a.DisplayName:lower() < b.DisplayName:lower() end)
+        local labels, idx = {}, 1
+        for i, p in ipairs(tpTargets) do
+            labels[i] = string.format("%s (@%s)", p.DisplayName, p.Name)
+            if p.Name == prev then idx = i end
+        end
+        tpSelected = idx
+        if tpDropdown then
+            tpDropdown:SetOptions(#labels > 0 and labels or {"Nenhum outro jogador"}, idx)
+        end
+    end
+
+    -- Move o carro (se você estiver dirigindo) ou o personagem. Instantâneo ou gradual.
+    local function tpMove(buildDest)
+        local char = player.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        if not hum or not root or hum.Health <= 0 then notify("Personagem indisponível") return false end
+        local vroot, vmodel = Settings.getDrivenCar()
+        local subject = vmodel or char
+        local velRoot = vroot or root
+        local startCF = subject:GetPivot()
+        local destPos = buildDest(vmodel ~= nil)
+        if not destPos then return false end
+        tpBack = startCF
+        local rot = startCF.Rotation
+        if tpCfg.Gradual then
+            if tpBusy then notify("Teleporte em andamento") return false end
+            tpBusy = true
+            task.spawn(function()
+                -- Viagem guiada por velocidade: a posição que o servidor vê muda de forma coerente com a
+                -- velocidade do corpo, em vez de saltos. Sem colisão durante o trajeto.
+                local saved = {}
+                local prevPlatform = hum.PlatformStand
+                if not vmodel then hum.PlatformStand = true end
+                local startT = os.clock()
+                while gui.Parent and subject.Parent and hum.Parent and hum.Health > 0 do
+                    local dt = RunService.Heartbeat:Wait()
+                    for _, d in ipairs(subject:GetDescendants()) do
+                        if d:IsA("BasePart") then
+                            if saved[d] == nil then saved[d] = d.CanCollide end
+                            d.CanCollide = false
+                        end
+                    end
+                    local delta = destPos - subject:GetPivot().Position
+                    if delta.Magnitude <= math.max(3, tpCfg.Speed * dt * 1.5) or os.clock() - startT > 120 then break end
+                    velRoot.AssemblyLinearVelocity = delta.Unit * tpCfg.Speed
+                    velRoot.AssemblyAngularVelocity = Vector3.zero
+                end
+                velRoot.AssemblyLinearVelocity = Vector3.zero
+                if subject.Parent and hum.Health > 0 then
+                    local left = destPos - subject:GetPivot().Position
+                    if left.Magnitude <= 6 then subject:PivotTo(CFrame.new(destPos) * rot) end
+                end
+                for d, v in pairs(saved) do
+                    if d.Parent then d.CanCollide = v end
+                end
+                if not vmodel then hum.PlatformStand = prevPlatform end
+                tpBusy = false
+            end)
+        else
+            subject:PivotTo(CFrame.new(destPos) * rot)
+            velRoot.AssemblyLinearVelocity = Vector3.zero
+        end
+        return true
+    end
+
+    local function tpGoTo(target)
+        local targetRoot = target and target.Character and target.Character:FindFirstChild("HumanoidRootPart")
+        if not targetRoot then notify("Jogador ou personagem indisponível") return end
+        local ok = tpMove(function(inCar)
+            local offset = inCar and Vector3.new(6, 3, 10) or Vector3.new(3, 2, 3)
+            return (targetRoot.CFrame * CFrame.new(offset)).Position
+        end)
+        if ok then notify("Teleportando até " .. target.DisplayName) end
+    end
+
+    Settings.tpMoveTo = function(pos) return tpMove(function() return pos end) end
+
+    tpDropdown = tpCard:Dropdown("Jogador:", {"Carregando..."}, 1, function(_, i) tpSelected = i end)
+    tpCard:Button("Ir até o jogador selecionado", "IR ATÉ", function()
+        tpGoTo(tpTargets[tpSelected])
+    end)
+    tpCard:Button("Ir até o jogador mais próximo", "PRÓXIMO", function()
+        local myRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+        if not myRoot then notify("Personagem indisponível") return end
+        local best, bestDist
+        for _, p in ipairs(tpTargets) do
+            local r = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+            local h = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+            if r and h and h.Health > 0 then
+                local d = (r.Position - myRoot.Position).Magnitude
+                if not bestDist or d < bestDist then best, bestDist = p, d end
+            end
+        end
+        if best then tpGoTo(best) else notify("Nenhum jogador vivo encontrado") end
+    end)
+    tpCard:Button("Voltar à posição anterior", "VOLTAR", function()
+        if not tpBack then notify("Nenhuma posição anterior salva") return end
+        local target = tpBack.Position
+        if tpMove(function() return target end) then notify("Voltando à posição anterior") end
+    end)
+    tpCard:Button("Atualizar lista", "ATUALIZAR", function() tpRefresh() end)
+    tpCard:Toggle("Teleporte gradual (menos suspeito)", true, function(on) tpCfg.Gradual = on end)
+    tpCard:Slider("Velocidade do teleporte gradual", 30, 300, 70, function(v) tpCfg.Speed = v end)
+    tpCard:Note("Se você estiver dirigindo, o carro inteiro é levado junto. O modo gradual viaja por velocidade, sem colisão no trajeto, em vez de saltar: a posição que o servidor vê acompanha a velocidade do corpo. Se ainda der flag, baixe a velocidade para perto da de caminhada ou do carro. Voltar usa o mesmo caminho e alterna entre as duas posições.")
+    Players.PlayerAdded:Connect(function() task.defer(tpRefresh) end)
+    Players.PlayerRemoving:Connect(function() task.defer(tpRefresh) end)
+    tpRefresh()
+    end
+
+    do
+    -- ===== ESP Pro: visual refinado =====
+    local proSub = P.Players:SubTab("✨ ESP Pro")
+    local proCard = proSub:Card("ESP Pro", "✨", 1)
+    local pro = {
+        Enabled = false, Corners = true, Filled = false, Name = true, Info = true,
+        Health = true, Tracer = false, TracerFrom = 1, VisColor = true, Chams = false,
+        MaxDistance = 1500, Thickness = 2, ColorMode = 1,
+    }
+    local proObjects = {}
+    local proRoot = new("Frame", {Name = "KawanESPPro", BackgroundTransparency = 1, BorderSizePixel = 0,
+        Size = UDim2.fromScale(1, 1), ZIndex = 20}, crossGui)
+    local VIS_COLOR, HID_COLOR = Color3.fromRGB(90, 255, 160), Color3.fromRGB(255, 85, 105)
+    local WHITE, BLACK = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
+    local proRay = RaycastParams.new()
+    proRay.FilterType = Enum.RaycastFilterType.Exclude
+    proRay.RespectCanCollide = true
+
+    local function proLine(parent)
+        local f = new("Frame", {BorderSizePixel = 0, Visible = false, ZIndex = 22}, parent)
+        new("UIStroke", {Color = BLACK, Thickness = 1, Transparency = 0.45}, f)
+        return f
+    end
+    local function proText(size, anchorY, z)
+        return new("TextLabel", {BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = size,
+            TextColor3 = WHITE, TextStrokeColor3 = BLACK, TextStrokeTransparency = 0.35,
+            AnchorPoint = Vector2.new(0.5, anchorY), Size = UDim2.fromOffset(180, size + 4),
+            Visible = false, ZIndex = z}, proRoot)
+    end
+    local function makeProObject()
+        local o = {corners = {}, visT = 0, vis = true}
+        o.fill = new("Frame", {BorderSizePixel = 0, BackgroundTransparency = 0.88, Visible = false, ZIndex = 21}, proRoot)
+        for i = 1, 8 do o.corners[i] = proLine(proRoot) end
+        o.tracer = new("Frame", {BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Visible = false, ZIndex = 21}, proRoot)
+        o.hpBack = new("Frame", {BorderSizePixel = 0, BackgroundColor3 = Color3.fromRGB(8, 8, 10),
+            BackgroundTransparency = 0.2, Visible = false, ZIndex = 22}, proRoot)
+        new("UIStroke", {Color = BLACK, Thickness = 1, Transparency = 0.3}, o.hpBack)
+        o.hpFill = new("Frame", {BorderSizePixel = 0, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1),
+            Size = UDim2.fromScale(1, 1), ZIndex = 23}, o.hpBack)
+        o.hpText = new("TextLabel", {BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 10,
+            TextColor3 = WHITE, TextStrokeColor3 = BLACK, TextStrokeTransparency = 0.35,
+            AnchorPoint = Vector2.new(1, 0.5), Size = UDim2.fromOffset(32, 12), Visible = false, ZIndex = 24,
+            TextXAlignment = Enum.TextXAlignment.Right}, proRoot)
+        o.tag = proText(12, 1, 24)
+        o.info = proText(11, 0, 24)
+        return o
+    end
+    local function proHide(o)
+        o.fill.Visible = false
+        for _, l in ipairs(o.corners) do l.Visible = false end
+        o.tracer.Visible, o.hpBack.Visible, o.hpText.Visible = false, false, false
+        o.tag.Visible, o.info.Visible = false, false
+    end
+    local function proDestroy(o)
+        for _, k in ipairs({"fill", "tracer", "hpBack", "hpText", "tag", "info", "chams"}) do
+            if o[k] then pcall(function() o[k]:Destroy() end) o[k] = nil end
+        end
+        for _, l in ipairs(o.corners or {}) do pcall(function() l:Destroy() end) end
+        o.corners = nil
+    end
+    local function proClear()
+        for target, o in pairs(proObjects) do
+            proDestroy(o)
+            proObjects[target] = nil
+        end
+    end
+    local function setLine(l, color, px, py, sx, sy)
+        l.Position = UDim2.fromOffset(math.floor(px), math.floor(py))
+        l.Size = UDim2.fromOffset(math.ceil(sx), math.ceil(sy))
+        l.BackgroundColor3 = color
+        l.Visible = true
+    end
+
+    local function updatePro()
+        if not pro.Enabled then
+            if next(proObjects) then proClear() end
+            return
+        end
+        local cam = workspace.CurrentCamera
+        if not cam then return end
+        local myChar = player.Character
+        local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+        local viewport = cam.ViewportSize
+        local now = os.clock()
+        for _, target in ipairs(Players:GetPlayers()) do
+            if target ~= player then
+                local char = target.Character
+                local hum = char and char:FindFirstChildOfClass("Humanoid")
+                local head = char and char:FindFirstChild("Head")
+                local root = char and char:FindFirstChild("HumanoidRootPart")
+                local o = proObjects[target]
+                local drawn = false
+                if hum and head and root and hum.Health > 0 then
+                    local origin = cam.CFrame.Position
+                    local dist = ((myRoot and myRoot.Position or origin) - root.Position).Magnitude
+                    if dist <= pro.MaxDistance then
+                        local topP = cam:WorldToViewportPoint(head.Position + Vector3.new(0, head.Size.Y / 2 + 0.3, 0))
+                        local botP = cam:WorldToViewportPoint(root.Position - Vector3.new(0, 3.1, 0))
+                        local h = botP.Y - topP.Y
+                        if topP.Z > 0 and botP.Z > 0 and h > 4 then
+                            drawn = true
+                            if not o then o = makeProObject() proObjects[target] = o end
+                            local w = h * 0.52
+                            local cx = (topP.X + botP.X) / 2
+                            local x, y = cx - w / 2, topP.Y
+                            if now - o.visT > 0.12 then
+                                o.visT = now
+                                local ignore = {char}
+                                if myChar then table.insert(ignore, myChar) end
+                                proRay.FilterDescendantsInstances = ignore
+                                o.vis = workspace:Raycast(origin, root.Position - origin, proRay) == nil
+                            end
+                            local color
+                            if pro.ColorMode == 1 then
+                                color = o.vis and VIS_COLOR or HID_COLOR
+                            elseif pro.ColorMode == 2 then
+                                color = VIS_COLOR
+                            elseif pro.ColorMode == 3 then
+                                color = accent
+                            else
+                                color = (target.Team and target.Team.TeamColor.Color) or accent
+                            end
+
+                            local t = pro.Thickness
+                            local L = math.max(6, math.min(w, h) * 0.28)
+                            local lh = pro.Corners and L or w
+                            local lv = pro.Corners and L or h
+                            local c = o.corners
+                            setLine(c[1], color, x, y, lh, t)
+                            setLine(c[2], color, x, y, t, lv)
+                            setLine(c[3], color, x + w - lh, y, lh, t)
+                            setLine(c[4], color, x + w - t, y, t, lv)
+                            setLine(c[5], color, x, y + h - t, lh, t)
+                            setLine(c[6], color, x, y + h - lv, t, lv)
+                            setLine(c[7], color, x + w - lh, y + h - t, lh, t)
+                            setLine(c[8], color, x + w - t, y + h - lv, t, lv)
+
+                            if pro.Filled then
+                                o.fill.Position = UDim2.fromOffset(x, y)
+                                o.fill.Size = UDim2.fromOffset(w, h)
+                                o.fill.BackgroundColor3 = color
+                                o.fill.Visible = true
+                            else
+                                o.fill.Visible = false
+                            end
+
+                            if pro.Health then
+                                local frac = math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1)
+                                o.hpBack.Position = UDim2.fromOffset(x - 7, y)
+                                o.hpBack.Size = UDim2.fromOffset(4, h)
+                                o.hpFill.Size = UDim2.fromScale(1, frac)
+                                o.hpFill.BackgroundColor3 = Color3.fromHSV(frac * 0.33, 0.85, 1)
+                                o.hpBack.Visible = true
+                                o.hpText.Position = UDim2.fromOffset(x - 10, y + h * (1 - frac))
+                                o.hpText.Text = tostring(math.floor(hum.Health + 0.5))
+                                o.hpText.Visible = true
+                            else
+                                o.hpBack.Visible, o.hpText.Visible = false, false
+                            end
+
+                            if pro.Name then
+                                o.tag.Position = UDim2.fromOffset(cx, y - 3)
+                                o.tag.Text = target.DisplayName
+                                o.tag.Visible = true
+                            else
+                                o.tag.Visible = false
+                            end
+                            if pro.Info then
+                                local parts = {math.floor(dist + 0.5) .. "m"}
+                                local tool = char:FindFirstChildOfClass("Tool")
+                                if tool then table.insert(parts, tool.Name) end
+                                o.info.Position = UDim2.fromOffset(cx, y + h + 2)
+                                o.info.Text = table.concat(parts, "  •  ")
+                                o.info.TextColor3 = color
+                                o.info.Visible = true
+                            else
+                                o.info.Visible = false
+                            end
+
+                            if pro.Tracer then
+                                local sx = viewport.X / 2
+                                local sy = pro.TracerFrom == 1 and viewport.Y or (pro.TracerFrom == 2 and viewport.Y / 2 or 0)
+                                local ex, ey = cx, y + h
+                                local dx, dy = ex - sx, ey - sy
+                                local len = math.sqrt(dx * dx + dy * dy)
+                                o.tracer.Position = UDim2.fromOffset((sx + ex) / 2, (sy + ey) / 2)
+                                o.tracer.Size = UDim2.fromOffset(len, 1.4)
+                                o.tracer.Rotation = math.deg(math.atan2(dy, dx))
+                                o.tracer.BackgroundColor3 = color
+                                o.tracer.Visible = len > 1
+                            else
+                                o.tracer.Visible = false
+                            end
+
+                            if pro.Chams and not Settings.recording then
+                                if not o.chams or not o.chams.Parent then
+                                    o.chams = new("Highlight", {Name = "KawanProChams", Adornee = char,
+                                        DepthMode = Enum.HighlightDepthMode.AlwaysOnTop,
+                                        FillTransparency = 0.65, OutlineTransparency = 0}, char)
+                                end
+                                o.chams.FillColor = color
+                                o.chams.OutlineColor = color:Lerp(WHITE, 0.5)
+                            elseif o.chams then
+                                o.chams:Destroy()
+                                o.chams = nil
+                            end
+                        end
+                    end
+                end
+                if not drawn and o then
+                    if hum and hum.Health > 0 and char then
+                        proHide(o)
+                    else
+                        proDestroy(o)
+                        proObjects[target] = nil
+                    end
+                end
+            end
+        end
+    end
+    local proConn = RunService.RenderStepped:Connect(updatePro)
+    Players.PlayerRemoving:Connect(function(target)
+        if proObjects[target] then proDestroy(proObjects[target]) proObjects[target] = nil end
+    end)
+    gui.Destroying:Connect(function()
+        proConn:Disconnect()
+        proClear()
+    end)
+
+    proCard:Toggle("Ativar ESP Pro", false, function(on)
+        pro.Enabled = on
+        if not on then proClear() end
+    end)
+    proCard:Toggle("Caixa em cantos (desligado = caixa completa)", true, function(on) pro.Corners = on end)
+    proCard:Toggle("Caixa preenchida", false, function(on) pro.Filled = on end)
+    proCard:Toggle("Nome", true, function(on) pro.Name = on end)
+    proCard:Toggle("Distância e arma", true, function(on) pro.Info = on end)
+    proCard:Toggle("Barra de vida com número", true, function(on) pro.Health = on end)
+    local PRO_PRESETS = {
+        {"Verde", Color3.fromRGB(90, 255, 160)}, {"Vermelho", Color3.fromRGB(255, 85, 105)},
+        {"Azul", Color3.fromRGB(90, 160, 255)}, {"Amarelo", Color3.fromRGB(255, 225, 90)},
+        {"Roxo", Color3.fromRGB(180, 110, 255)}, {"Ciano", Color3.fromRGB(80, 240, 255)},
+        {"Laranja", Color3.fromRGB(255, 150, 60)}, {"Rosa", Color3.fromRGB(255, 120, 200)},
+        {"Branco", Color3.fromRGB(255, 255, 255)},
+    }
+    local hidNames, visNames = {}, {}
+    for idx, preset in ipairs(PRO_PRESETS) do hidNames[idx] = preset[1] visNames[idx] = preset[1] end
+    table.insert(visNames, "Personalizada")
+    local customRGB = {255, 255, 255}
+    local visIdx = 1
+    local function applyVisColor()
+        if visIdx <= #PRO_PRESETS then
+            VIS_COLOR = PRO_PRESETS[visIdx][2]
+        else
+            VIS_COLOR = Color3.fromRGB(customRGB[1], customRGB[2], customRGB[3])
+        end
+    end
+    proCard:Dropdown("Modo de cor:", {"Por visibilidade", "Cor fixa", "Cor do tema", "Cor da equipe"}, 1,
+        function(_, i) pro.ColorMode = i end)
+    proCard:Dropdown("Cor visível / fixa:", visNames, 1, function(_, i) visIdx = i applyVisColor() end)
+    proCard:Dropdown("Cor atrás da parede:", hidNames, 2, function(_, i) HID_COLOR = PRO_PRESETS[i][2] end)
+    proCard:Slider("Personalizada: vermelho", 0, 255, 255, function(x) customRGB[1] = x applyVisColor() end)
+    proCard:Slider("Personalizada: verde", 0, 255, 255, function(x) customRGB[2] = x applyVisColor() end)
+    proCard:Slider("Personalizada: azul", 0, 255, 255, function(x) customRGB[3] = x applyVisColor() end)
+    proCard:Toggle("Chams (brilho através das paredes)", false, function(on) pro.Chams = on end)
+    proCard:Toggle("Linha até o jogador", false, function(on) pro.Tracer = on end)
+    proCard:Dropdown("Origem da linha:", {"Baixo", "Centro", "Topo"}, 1, function(_, i) pro.TracerFrom = i end)
+    proCard:Slider("Espessura da caixa", 1, 4, 2, function(v) pro.Thickness = v end)
+    proCard:Slider("Distância máxima", 100, 3000, 1500, function(v) pro.MaxDistance = v end)
+    proCard:Note("Caixa e barra seguem a cabeça e os pés do personagem, então não tremem com a animação. Modo de cor: por visibilidade usa um raycast da câmera até o alvo (cor visível e cor atrás da parede); cor fixa usa só a cor visível/fixa; escolha Personalizada nesse menu para usar os três sliders RGB. Chams existem no máximo 31 por vez no Roblox.")
+    end
+
+    do
+        -- ===== Vantagens: visão, câmera, interação e carro =====
+        local Lighting = game:GetService("Lighting")
+        local vSub = P.Tools:SubTab("🧰 Vantagens")
+        local visCard = vSub:Card("Visão e câmera", "👁", 1)
+        local useCard = vSub:Card("Interação e carro", "🧰", 2)
+        local v = {Fullbright = false, NoFog = false, FovOn = false, Fov = 90, Zoom = false, NoFx = false,
+            Instant = false, Turbo = false, TurboMult = 150}
+        local fbSaved, fogSaved, fovSaved, zoomSaved
+        local fxSaved = setmetatable({}, {__mode = "k"})
+        local promptSaved = setmetatable({}, {__mode = "k"})
+        local seatSaved = setmetatable({}, {__mode = "k"})
+
+        local function restoreFullbright()
+            if fbSaved then
+                for k, val in pairs(fbSaved) do pcall(function() Lighting[k] = val end) end
+                fbSaved = nil
+            end
+        end
+        local function restoreFog()
+            if fogSaved then
+                pcall(function() Lighting.FogEnd, Lighting.FogStart = fogSaved.FogEnd, fogSaved.FogStart end)
+                if fogSaved.Atmo and fogSaved.Atmo.Parent then fogSaved.Atmo.Density = fogSaved.Density end
+                fogSaved = nil
+            end
+        end
+        local function restoreFx()
+            for fx, enabled in pairs(fxSaved) do
+                if fx.Parent then fx.Enabled = enabled end
+                fxSaved[fx] = nil
+            end
+        end
+        local function restorePrompts()
+            for p, o in pairs(promptSaved) do
+                if p.Parent then p.HoldDuration = o end
+                promptSaved[p] = nil
+            end
+        end
+        local function restoreSeats()
+            for seat, o in pairs(seatSaved) do
+                if seat.Parent then seat.MaxSpeed, seat.Torque = o.Max, o.Torque end
+                seatSaved[seat] = nil
+            end
+        end
+        local function patchPrompt(p)
+            if p:IsA("ProximityPrompt") then
+                if promptSaved[p] == nil then promptSaved[p] = p.HoldDuration end
+                p.HoldDuration = 0
+            end
+        end
+
+        local FX_CLASSES = {BlurEffect = true, ColorCorrectionEffect = true, BloomEffect = true,
+            SunRaysEffect = true, DepthOfFieldEffect = true}
+        local function sweepFx(container)
+            for _, d in ipairs(container:GetChildren()) do
+                if FX_CLASSES[d.ClassName] and d.Enabled then
+                    if fxSaved[d] == nil then fxSaved[d] = true end
+                    d.Enabled = false
+                end
+            end
+        end
+
+        RunService.Heartbeat:Connect(function()
+            if v.Fullbright then
+                if not fbSaved then
+                    fbSaved = {Brightness = Lighting.Brightness, ClockTime = Lighting.ClockTime,
+                        GlobalShadows = Lighting.GlobalShadows, Ambient = Lighting.Ambient,
+                        OutdoorAmbient = Lighting.OutdoorAmbient}
+                end
+                Lighting.Brightness = 2
+                Lighting.ClockTime = 14
+                Lighting.GlobalShadows = false
+                Lighting.Ambient = Color3.fromRGB(180, 180, 180)
+                Lighting.OutdoorAmbient = Color3.fromRGB(180, 180, 180)
+            end
+            if v.NoFog then
+                if not fogSaved then
+                    fogSaved = {FogEnd = Lighting.FogEnd, FogStart = Lighting.FogStart}
+                    local atmo = Lighting:FindFirstChildOfClass("Atmosphere")
+                    if atmo then fogSaved.Atmo, fogSaved.Density = atmo, atmo.Density end
+                end
+                Lighting.FogEnd = 1e6
+                Lighting.FogStart = 1e5
+                if fogSaved.Atmo and fogSaved.Atmo.Parent then fogSaved.Atmo.Density = 0 end
+            end
+        end)
+        RunService.RenderStepped:Connect(function()
+            if v.FovOn then
+                local cam = workspace.CurrentCamera
+                if cam then cam.FieldOfView = v.Fov end
+            end
+        end)
+        task.spawn(function()
+            while gui.Parent do
+                task.wait(0.3)
+                if v.NoFx then
+                    sweepFx(Lighting)
+                    local cam = workspace.CurrentCamera
+                    if cam then sweepFx(cam) end
+                end
+                if v.Turbo then
+                    local _, _, seat = Settings.getDrivenCar()
+                    if seat and seat:IsA("VehicleSeat") then
+                        local o = seatSaved[seat]
+                        if not o then
+                            o = {Max = seat.MaxSpeed, Torque = seat.Torque}
+                            seatSaved[seat] = o
+                        end
+                        seat.MaxSpeed = o.Max * v.TurboMult / 100
+                        seat.Torque = o.Torque * v.TurboMult / 100
+                    end
+                end
+            end
+        end)
+        workspace.DescendantAdded:Connect(function(d)
+            if v.Instant then patchPrompt(d) end
+        end)
+        gui.Destroying:Connect(function()
+            restoreFullbright() restoreFog() restoreFx() restorePrompts() restoreSeats()
+            if fovSaved and workspace.CurrentCamera then workspace.CurrentCamera.FieldOfView = fovSaved end
+            if zoomSaved then player.CameraMaxZoomDistance = zoomSaved end
+        end)
+
+        visCard:Toggle("Fullbright (sem escuridão)", false, function(on)
+            v.Fullbright = on
+            if not on then restoreFullbright() end
+        end)
+        visCard:Toggle("Sem neblina", false, function(on)
+            v.NoFog = on
+            if not on then restoreFog() end
+        end)
+        visCard:Toggle("Sem efeitos de tela (blur, flash, cor)", false, function(on)
+            v.NoFx = on
+            if not on then restoreFx() end
+        end)
+        visCard:Toggle("Campo de visão personalizado", false, function(on)
+            v.FovOn = on
+            local cam = workspace.CurrentCamera
+            if on and cam then fovSaved = fovSaved or cam.FieldOfView end
+            if not on and cam and fovSaved then cam.FieldOfView = fovSaved fovSaved = nil end
+        end)
+        visCard:Slider("Campo de visão (FOV)", 40, 120, 90, function(x) v.Fov = x end)
+        visCard:Toggle("Zoom livre da câmera (terceira pessoa distante)", false, function(on)
+            v.Zoom = on
+            if on then
+                zoomSaved = zoomSaved or player.CameraMaxZoomDistance
+                player.CameraMaxZoomDistance = 500
+            elseif zoomSaved then
+                player.CameraMaxZoomDistance = zoomSaved
+                zoomSaved = nil
+            end
+        end)
+        visCard:Note("Tudo aqui é local: só muda o que o seu cliente enxerga. Se o jogo reescrever iluminação ou FOV, o menu reaplica a cada quadro.")
+
+        useCard:Toggle("Interação instantânea (sem segurar)", false, function(on)
+            v.Instant = on
+            if on then
+                task.spawn(function()
+                    local n = 0
+                    for _, d in ipairs(workspace:GetDescendants()) do
+                        patchPrompt(d)
+                        n += 1
+                        if n % 800 == 0 then task.wait() end
+                    end
+                end)
+            else
+                restorePrompts()
+            end
+        end)
+        useCard:Toggle("Turbo do carro (VehicleSeat)", false, function(on)
+            v.Turbo = on
+            if not on then restoreSeats() end
+        end)
+        useCard:Slider("Turbo do carro (%)", 100, 500, 150, function(x) v.TurboMult = x end)
+        useCard:Note("Interação instantânea zera o tempo de segurar de todo ProximityPrompt do mapa; o servidor ainda decide se a ação vale. Turbo sobe velocidade máxima e torque de carros que usam VehicleSeat; carros com sistema próprio de física não respondem.")
+    end
+
     local cs = sub:Card("Formato", "📐", 2)
     cs:Slider("Comprimento", 2, 30, cfg.size, function(v) cfg.size = v layout() end)
     cs:Slider("Distância do centro", 0, 20, cfg.gap, function(v) cfg.gap = v layout() end)
@@ -3447,37 +4565,72 @@ do
     local ghostCard = sub:Card("Modo Fantasma", "👻", 1)
     local cameraCard = sub:Card("Modo Cinematográfico", "🎬", 2)
 
-    -- Modo Fantasma: desativa colisões locais do personagem e restaura os valores originais.
+    -- Modo Fantasma: noclip de verdade. Reaplica CanCollide=false se o jogo tentar religar
+    -- (via GetPropertyChangedSignal), empurra o personagem se ele travar parado numa parede
+    -- (igual ao Noclip de Movimento), e ao sentar num veículo ghosta o veículo também.
     local ghostEnabled = false
     local ghostSaved = {}
+    local ghostPartConns = {}
     local ghostConnections = {}
+    local ghostVehicleModel, ghostVehicleConn = nil, nil
+    local ghostBlockedFor = 0
+    local ghostHeartbeatConn
+
+    local function ghostPart(part)
+        if not part:IsA("BasePart") then return end
+        if ghostSaved[part] == nil then ghostSaved[part] = part.CanCollide end
+        part.CanCollide = false
+        if ghostPartConns[part] then return end
+        ghostPartConns[part] = part:GetPropertyChangedSignal("CanCollide"):Connect(function()
+            if ghostEnabled and part.CanCollide then part.CanCollide = false end
+        end)
+    end
+
+    local function ghostDescendants(model)
+        for _, d in ipairs(model:GetDescendants()) do ghostPart(d) end
+    end
 
     local function restoreGhost()
         for part, oldValue in pairs(ghostSaved) do
-            if part and part.Parent then
-                part.CanCollide = oldValue
-            end
+            if part and part.Parent then part.CanCollide = oldValue end
         end
+        for _, c in pairs(ghostPartConns) do c:Disconnect() end
         table.clear(ghostSaved)
+        table.clear(ghostPartConns)
+    end
+
+    local function detachGhostVehicle()
+        ghostVehicleModel = nil
+        if ghostVehicleConn then ghostVehicleConn:Disconnect() ghostVehicleConn = nil end
+    end
+
+    local function attachGhostVehicle(model)
+        if not model or ghostVehicleModel == model then return end
+        ghostVehicleModel = model
+        ghostDescendants(model)
+        if ghostVehicleConn then ghostVehicleConn:Disconnect() end
+        ghostVehicleConn = model.DescendantAdded:Connect(function(d)
+            if ghostEnabled then ghostPart(d) end
+        end)
     end
 
     local function applyGhostToCharacter(character)
         if not ghostEnabled or not character then return end
-        for _, obj in ipairs(character:GetDescendants()) do
-            if obj:IsA("BasePart") and ghostSaved[obj] == nil then
-                ghostSaved[obj] = obj.CanCollide
-                obj.CanCollide = false
-            end
-        end
+        ghostDescendants(character)
     end
 
     local function setGhost(on)
         ghostEnabled = on
         if on then
             applyGhostToCharacter(player.Character)
-            notify("👻 Modo Fantasma ativado")
+            local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+            local vehicle = hum and hum.SeatPart and (hum.SeatPart:FindFirstAncestorWhichIsA("Model") or hum.SeatPart.Parent)
+            if vehicle then attachGhostVehicle(vehicle) end
+            notify("👻 Modo Fantasma ativado • funciona a pé e em veículos")
         else
             restoreGhost()
+            detachGhostVehicle()
+            ghostBlockedFor = 0
             notify("Modo Fantasma desativado")
         end
     end
@@ -3487,17 +4640,43 @@ do
         if ghostEnabled then applyGhostToCharacter(character) end
     end))
 
-    if player.Character then
-        table.insert(ghostConnections, player.Character.DescendantAdded:Connect(function(obj)
-            if ghostEnabled and obj:IsA("BasePart") and ghostSaved[obj] == nil then
-                ghostSaved[obj] = obj.CanCollide
-                obj.CanCollide = false
-            end
-        end))
-    end
+    ghostHeartbeatConn = RunService.Heartbeat:Connect(function(dt)
+        if not ghostEnabled then return end
+        local char = player.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        if not hum or not root then return end
 
-    ghostCard:Toggle("Desativar colisões do personagem", false, setGhost)
-    ghostCard:Note("Altera as colisões localmente; o servidor do jogo pode limitar o efeito.")
+        local seat = hum.SeatPart
+        if seat then
+            local vehicle = seat:FindFirstAncestorWhichIsA("Model") or seat.Parent
+            if vehicle then attachGhostVehicle(vehicle) end
+        elseif ghostVehicleModel then
+            detachGhostVehicle()
+        end
+
+        if not seat and not hum.PlatformStand and hum.MoveDirection.Magnitude > 0.1 then
+            local v = root.AssemblyLinearVelocity
+            if Vector3.new(v.X, 0, v.Z).Magnitude < hum.WalkSpeed * 0.35 then
+                ghostBlockedFor += dt
+                if ghostBlockedFor > 0.2 then
+                    root.CFrame = root.CFrame + hum.MoveDirection * (hum.WalkSpeed * dt)
+                end
+            else
+                ghostBlockedFor = 0
+            end
+        else
+            ghostBlockedFor = 0
+        end
+    end)
+    table.insert(ghostConnections, ghostHeartbeatConn)
+
+    gui.Destroying:Connect(function()
+        for _, c in ipairs(ghostConnections) do pcall(function() c:Disconnect() end) end
+    end)
+
+    ghostCard:Toggle("Noclip (personagem + veículo)", false, setGhost)
+    ghostCard:Note("Atravessa paredes a pé e dentro de um carro/moto/barco em que esteja sentado. Reaplica a colisão desligada se o jogo tentar religar, e empurra pra frente se travar parado. Mudanças são locais; o servidor do jogo pode limitar o efeito.")
 
     -- Câmera livre local para gravações e capturas, sem mover o personagem.
     local cameraEnabled = false
@@ -3731,14 +4910,79 @@ do
         noclipOn = on
         if noclipConn then noclipConn:Disconnect() noclipConn = nil end
         if on then
-            noclipConn = RunService.Stepped:Connect(function()
+            -- Camadas: (1) CanCollide=false a cada Stepped e Heartbeat, (2) reação imediata se algum script
+            -- do jogo religar a colisão, (3) se ainda assim travar numa parede, empurra pela direção do
+            -- movimento na velocidade de caminhada, (4) sentado num carro, liga o noclip do carro.
+            local conns, partConns = {}, {}
+            local lastCarCheck, autoSeat, blockedFor = 0, nil, 0
+            local function ghostPart(part)
+                if not part:IsA("BasePart") then return end
+                part.CanCollide = false
+                if partConns[part] then return end
+                partConns[part] = part:GetPropertyChangedSignal("CanCollide"):Connect(function()
+                    if noclipOn and part.CanCollide then part.CanCollide = false end
+                end)
+            end
+            local function ghostChar(char)
+                for _, d in ipairs(char:GetDescendants()) do ghostPart(d) end
+                table.insert(conns, char.DescendantAdded:Connect(ghostPart))
+            end
+            local function collide()
                 local char = player.Character
-                if char then
-                    for _, part in ipairs(char:GetDescendants()) do
-                        if part:IsA("BasePart") then part.CanCollide = false end
+                if not char then return end
+                for _, d in ipairs(char:GetDescendants()) do
+                    if d:IsA("BasePart") and d.CanCollide then d.CanCollide = false end
+                end
+            end
+            local function heartbeat(dt)
+                collide()
+                local _, hum, root = currentCharacter()
+                if not hum or not root then return end
+                local now = os.clock()
+                if now - lastCarCheck > 0.4 then
+                    lastCarCheck = now
+                    local seat = hum.SeatPart
+                    if not seat then
+                        autoSeat = nil
+                    elseif seat ~= autoSeat then
+                        autoSeat = seat
+                        if Settings.setCarNoclip and Settings.carNoclipOn and not Settings.carNoclipOn() then
+                            Settings.setCarNoclip(true)
+                            if Settings.carNoclipOn() then
+                                Settings.noclipAutoCar = true
+                                if Settings.carNoclipToggle then Settings.carNoclipToggle:Set(true) end
+                            end
+                        end
                     end
                 end
-            end)
+                if not hum.SeatPart and not hum.PlatformStand and hum.MoveDirection.Magnitude > 0.1 then
+                    local v = root.AssemblyLinearVelocity
+                    if Vector3.new(v.X, 0, v.Z).Magnitude < hum.WalkSpeed * 0.35 then
+                        blockedFor += dt
+                        if blockedFor > 0.2 then
+                            root.CFrame = root.CFrame + hum.MoveDirection * (hum.WalkSpeed * dt)
+                        end
+                    else
+                        blockedFor = 0
+                    end
+                else
+                    blockedFor = 0
+                end
+            end
+            local c0 = player.Character
+            if c0 then ghostChar(c0) end
+            table.insert(conns, player.CharacterAdded:Connect(function(c)
+                task.wait(0.3)
+                if noclipOn then ghostChar(c) end
+            end))
+            table.insert(conns, RunService.Stepped:Connect(collide))
+            table.insert(conns, RunService.Heartbeat:Connect(heartbeat))
+            noclipConn = {Disconnect = function()
+                for _, c in ipairs(conns) do c:Disconnect() end
+                for _, c in pairs(partConns) do c:Disconnect() end
+                table.clear(conns)
+                table.clear(partConns)
+            end}
             notify("Noclip ativado")
         else
             local char = player.Character
@@ -3747,9 +4991,154 @@ do
                     if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then part.CanCollide = true end
                 end
             end
+            if Settings.noclipAutoCar and Settings.carNoclipOn and Settings.carNoclipOn() then
+                Settings.setCarNoclip(false)
+                if Settings.carNoclipToggle then Settings.carNoclipToggle:Set(false) end
+            end
+            Settings.noclipAutoCar = false
             notify("Noclip desativado")
         end
     end)
+
+    -- ===== Testes de remotos: registra e repete FireServer/InvokeServer =====
+    -- Serve para checar se um remote confia no cliente (valor enviado pelo cliente,
+    -- sem flag de "já resgatado" no servidor, ou janela de corrida). Não altera nada
+    -- por conta própria: só mostra o que o jogo já envia e deixa repetir a mesma chamada.
+    do
+        local logging = false
+        local remoteLog = {}
+        local MAX_LOG = 150
+        local replaying = false
+        local hookReady = false
+        local origNamecall
+
+        local supported = type(hookmetamethod) == "function" and type(getnamecallmethod) == "function"
+            and type(getrawmetatable) == "function"
+
+        local function argToStr(v)
+            local ty = typeof(v)
+            if ty == "Instance" then return v.Name
+            elseif ty == "string" then return string.format("%q", v)
+            elseif ty == "number" or ty == "boolean" then return tostring(v)
+            elseif ty == "nil" then return "nil"
+            elseif ty == "Vector3" then return string.format("Vec3(%.1f, %.1f, %.1f)", v.X, v.Y, v.Z)
+            elseif ty == "table" then return "{tabela}"
+            else return "<" .. ty .. ">" end
+        end
+        local function argsToStr(args, n)
+            local parts = {}
+            for i = 1, n do parts[i] = argToStr(args[i]) end
+            return table.concat(parts, ", ")
+        end
+
+        local remoteDrop
+        local function optionLabel(e)
+            return string.format("#%d  %s  %s  (%s)", e.id, os.date("%H:%M:%S", e.time), e.name, e.method)
+        end
+        local function refreshDropdown()
+            if not remoteDrop then return end
+            local names = {}
+            for i, e in ipairs(remoteLog) do names[i] = optionLabel(e) end
+            if #names == 0 then names = {"Nenhuma chamada registrada ainda"} end
+            remoteDrop:SetOptions(names, 1)
+        end
+
+        local logView
+        local function refreshView()
+            if not logView then return end
+            if #remoteLog == 0 then
+                logView.Text = "Nenhuma chamada registrada. Ative o registro e colete uma recompensa."
+                return
+            end
+            local lines = {}
+            for i = 1, math.min(12, #remoteLog) do
+                local e = remoteLog[i]
+                lines[i] = optionLabel(e) .. "\n    args: " .. argsToStr(e.args, e.n)
+            end
+            logView.Text = table.concat(lines, "\n")
+        end
+
+        local nextId = 1
+        local function logCall(inst, method, args, n)
+            local entry = {
+                id = nextId, time = os.time(), inst = inst, method = method,
+                args = args, n = n, name = inst.Name,
+                path = (pcall(function() return inst:GetFullName() end)) and inst:GetFullName() or inst.Name,
+            }
+            nextId += 1
+            table.insert(remoteLog, 1, entry)
+            if #remoteLog > MAX_LOG then table.remove(remoteLog) end
+            refreshDropdown()
+            refreshView()
+        end
+
+        local function ensureHook()
+            if hookReady or not supported then return end
+            local ok = pcall(function()
+                origNamecall = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
+                    if logging and not replaying and typeof(self) == "Instance" then
+                        local method = getnamecallmethod()
+                        if method == "FireServer" or method == "InvokeServer" then
+                            local args = table.pack(...)
+                            task.spawn(logCall, self, method, args, args.n)
+                        end
+                    end
+                    return origNamecall(self, ...)
+                end))
+            end)
+            hookReady = ok
+        end
+
+        local selectedIndex = 1
+        local function fireOnce(e)
+            if not e then return end
+            replaying = true
+            local ok, err = pcall(function()
+                e.inst[e.method](e.inst, table.unpack(e.args, 1, e.n))
+            end)
+            replaying = false
+            if not ok then notify("Falha ao repetir: " .. tostring(err)) end
+        end
+
+        local remCard = move:Card("🧪 Testes de remotos (duplicação)", "🧪", 2)
+        remCard:Toggle("Registrar FireServer / InvokeServer", false, function(on)
+            if on and not supported then
+                notify("Seu executor não suporta hook de remotos (hookmetamethod/getnamecallmethod)")
+                return
+            end
+            ensureHook()
+            logging = on and hookReady
+            if on and not hookReady then notify("Não foi possível instalar o hook de remotos") end
+        end)
+        logView = remCard:List()
+        refreshView()
+        remoteDrop = remCard:Dropdown("Chamada registrada:", {"Nenhuma chamada registrada ainda"}, 1,
+            function(_, i) selectedIndex = i end)
+        local burstCount = 5
+        remCard:Slider("Repetições na rajada", 2, 20, 5, function(v) burstCount = v end)
+        remCard:Button("Repetir 1x", "REPETIR", function()
+            local e = remoteLog[selectedIndex]
+            if not e then notify("Nenhuma chamada selecionada") return end
+            fireOnce(e)
+            notify("Repetido: " .. e.name)
+        end)
+        remCard:Button("Repetir em rajada", "RAJADA", function()
+            local e = remoteLog[selectedIndex]
+            if not e then notify("Nenhuma chamada selecionada") return end
+            for _ = 1, burstCount do fireOnce(e) end
+            notify("Rajada de " .. burstCount .. "x em " .. e.name)
+        end)
+        remCard:Button("Limpar registro", "LIMPAR", function()
+            table.clear(remoteLog)
+            nextId = 1
+            refreshDropdown()
+            refreshView()
+            notify("Registro limpo")
+        end)
+        remCard:Note("Ative o registro, complete a missão e colete a recompensa: a chamada do remote aparece na lista com os argumentos exatos enviados. Selecione-a e use Repetir ou Rajada para ver se o servidor paga de novo. Se o saldo não mudar na segunda vez, o servidor já valida (flag de resgate ou recálculo no servidor) e não há o que explorar aí. Precisa de um executor com hookmetamethod/getnamecallmethod (Synapse, Script-Ware, Krnl e similares).")
+        gui.Destroying:Connect(function() logging = false end)
+    end
+
     moveCard:Button("Restaurar movimento", "RESETAR", function()
         stopFly()
         noclipOn = false
@@ -4456,6 +5845,7 @@ Settings.safe("Personalização: salvar, perfis, fontes, atalhos", function()
             snowColorIdx = Settings.snowColorIdx or 1,
             xmas = {snow = XM.snow, hat = XM.hat, lights = XM.lights},
             scale = userScale, title = Settings.title, slots = Settings.slots,
+            autoOpts = Settings.autoOpts, opts = Settings.collectOptions(), waypoints = Settings.waypoints,
         }
     end
     local function applyConfig(d)
@@ -4503,10 +5893,22 @@ Settings.safe("Personalização: salvar, perfis, fontes, atalhos", function()
             brand.Text = Settings.title
         end
         if type(d.slots) == "table" then Settings.slots = d.slots end
+        if type(d.waypoints) == "table" then
+            Settings.waypoints = d.waypoints
+            if Settings.wpRefresh then Settings.wpRefresh() end
+        end
+        if type(d.autoOpts) == "boolean" then
+            Settings.autoOpts = d.autoOpts
+            if Settings.autoToggle then Settings.autoToggle:Set(d.autoOpts) end
+        end
+        if Settings.autoOpts and type(d.opts) == "table" then task.spawn(Settings.applyOptions, d.opts) end
         return true
     end
 
     local FILE = "KawanMenu_config.json"
+    Settings.doSave = function()
+        pcall(function() writefile(FILE, HttpService:JSONEncode(collect())) end)
+    end
     local function saveFile()
         local ok, err = pcall(function() writefile(FILE, HttpService:JSONEncode(collect())) end)
         notify(ok and "💾 Configurações salvas" or "Salvar em arquivo não é suportado aqui • use Copiar config")
@@ -4535,10 +5937,15 @@ Settings.safe("Personalização: salvar, perfis, fontes, atalhos", function()
         local ok, d = pcall(function() return HttpService:JSONDecode(t) end)
         notify((ok and applyConfig(d)) and "📂 Config aplicada" or "JSON inválido")
     end)
-    sv:Note("Salva cor, fundo, neve, enfeites, tamanho, nome e slots. O arquivo é carregado sozinho ao abrir, se o executor suportar.")
+    Settings.autoToggle = sv:Toggle("Salvar e restaurar opções automaticamente", true, function(on)
+        Settings.autoOpts = on
+        if Settings.cfgReady and not Settings.cfgLoading then Settings.doSave() end
+    end)
+    sv:Note("Salva visual e também todas as opções ligadas, sliders, dropdowns e keybinds. Com a opção acima ligada, cada mudança é gravada sozinha 1,5 s depois e o arquivo é carregado ao abrir, se o executor suportar writefile/readfile.")
     task.spawn(function()
-        task.wait(0.8)
+        task.wait(1.2)
         loadFile()
+        Settings.cfgReady = true
     end)
 
     local presets = {
@@ -4602,6 +6009,697 @@ Settings.safe("Personalização: salvar, perfis, fontes, atalhos", function()
 
     local nm = fsub:Card("Nome do painel", "✏️", 2)
     nm:Note("Para trocar o título, use Estilo > Janela > Nome do painel. O nome também é salvo na config.")
+end)
+
+Settings.safe("Movimento avançado: waypoints, click-teleport, anti-void e mais", function()
+    Settings.waypoints = Settings.waypoints or {}
+    local sub = P.Tools:SubTab("🧭 Avançado")
+    local wpCard = sub:Card("📌 Waypoints", "📌", 1)
+    local autoCard = sub:Card("Movimento automático", "🧭", 2)
+
+    -- ===== Waypoints (por mapa, salvos no arquivo de config) =====
+    local placeKey = tostring(game.PlaceId)
+    local function wpList()
+        local list = Settings.waypoints[placeKey]
+        if not list then
+            list = {}
+            Settings.waypoints[placeKey] = list
+        end
+        return list
+    end
+    local wpName, wpSelected, wpDrop = "", 1, nil
+    Settings.wpRefresh = function()
+        local names = {}
+        for i, w in ipairs(wpList()) do names[i] = w.n end
+        wpSelected = math.clamp(wpSelected, 1, math.max(#names, 1))
+        if wpDrop then
+            wpDrop:SetOptions(#names > 0 and names or {"Nenhum waypoint salvo"}, wpSelected)
+        end
+    end
+    wpCard:TextBox("Nome do waypoint:", "Ex: Casa", "", function(t) wpName = t end)
+    wpCard:Button("Salvar posição atual", "SALVAR", function()
+        local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+        if not root then notify("Personagem indisponível") return end
+        local list = wpList()
+        local name = string.sub((wpName ~= "" and wpName) or ("Ponto " .. (#list + 1)), 1, 24)
+        for i, w in ipairs(list) do
+            if w.n == name then table.remove(list, i) break end
+        end
+        table.insert(list, {n = name, x = root.Position.X, y = root.Position.Y, z = root.Position.Z})
+        wpSelected = #list
+        Settings.wpRefresh()
+        Settings.cfgDirty()
+        notify("Waypoint salvo: " .. name)
+    end)
+    wpDrop = wpCard:Dropdown("Waypoint:", {"Nenhum waypoint salvo"}, 1, function(_, i) wpSelected = i end)
+    wpCard:Button("Ir até o waypoint", "IR", function()
+        local w = wpList()[wpSelected]
+        if not w then notify("Nenhum waypoint selecionado") return end
+        if Settings.tpMoveTo and Settings.tpMoveTo(Vector3.new(w.x, w.y, w.z)) then
+            notify("Indo para " .. w.n)
+        end
+    end)
+    wpCard:Button("Apagar waypoint selecionado", "APAGAR", function()
+        local list = wpList()
+        local w = list[wpSelected]
+        if not w then return end
+        table.remove(list, wpSelected)
+        Settings.wpRefresh()
+        Settings.cfgDirty()
+        notify("Waypoint apagado: " .. w.n)
+    end)
+    wpCard:Note("Os waypoints ficam separados por mapa e são salvos no arquivo de config. A viagem usa o teleporte gradual de Players > Teleporte, com a mesma velocidade e o mesmo modo.")
+    Settings.wpRefresh()
+
+    -- ===== Movimento automático =====
+    local st = {ClickTp = false, AntiVoid = false, AntiRag = false, AutoJump = false, Sprint = false, SprintSpeed = 24}
+    local safeCF, safeT, voidCool, ragChar, sprinting, baseSpeed = nil, 0, 0, nil, false, 16
+
+    UIS.InputBegan:Connect(function(input, processed)
+        if not st.ClickTp or processed or input.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
+        if not UIS:IsKeyDown(Enum.KeyCode.LeftControl) then return end
+        local cam = workspace.CurrentCamera
+        if not cam or not Settings.tpMoveTo then return end
+        local loc = UIS:GetMouseLocation()
+        local ray = cam:ViewportPointToRay(loc.X, loc.Y)
+        local ignore = {}
+        if player.Character then table.insert(ignore, player.Character) end
+        local _, car = Settings.getDrivenCar()
+        if car then table.insert(ignore, car) end
+        local params = RaycastParams.new()
+        params.FilterType = Enum.RaycastFilterType.Exclude
+        params.FilterDescendantsInstances = ignore
+        local hit = workspace:Raycast(ray.Origin, ray.Direction * 3000, params)
+        if hit then Settings.tpMoveTo(hit.Position + Vector3.new(0, 3.5, 0)) end
+    end)
+
+    RunService.Heartbeat:Connect(function()
+        local char = player.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        if not hum or not root or hum.Health <= 0 then return end
+        local now = os.clock()
+
+        if st.AntiVoid and not hum.SeatPart then
+            if hum.FloorMaterial ~= Enum.Material.Air and now - safeT > 0.5 then
+                safeCF, safeT = root.CFrame, now
+            end
+            if safeCF and now > voidCool then
+                local belowMap = root.Position.Y < workspace.FallenPartsDestroyHeight + 100
+                local freefall = false
+                if not belowMap and root.AssemblyLinearVelocity.Y < -90 and root.Position.Y < safeCF.Position.Y - 60 then
+                    local p = RaycastParams.new()
+                    p.FilterType = Enum.RaycastFilterType.Exclude
+                    p.FilterDescendantsInstances = {char}
+                    freefall = workspace:Raycast(root.Position, Vector3.new(0, -600, 0), p) == nil
+                end
+                if belowMap or freefall then
+                    voidCool = now + 1.5
+                    char:PivotTo(safeCF + Vector3.new(0, 3, 0))
+                    root.AssemblyLinearVelocity = Vector3.zero
+                    notify("Anti-void: voltou ao último ponto seguro")
+                end
+            end
+        end
+
+        if st.AntiRag then
+            if ragChar ~= char then
+                ragChar = char
+                hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+                hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
+            end
+            local state = hum:GetState()
+            if state == Enum.HumanoidStateType.FallingDown or state == Enum.HumanoidStateType.Ragdoll then
+                hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+            end
+        end
+
+        if st.AutoJump and not hum.SeatPart and UIS:IsKeyDown(Enum.KeyCode.Space)
+            and hum.FloorMaterial ~= Enum.Material.Air then
+            hum.Jump = true
+        end
+
+        local want = st.Sprint and not hum.SeatPart and UIS:IsKeyDown(Enum.KeyCode.LeftShift)
+            and hum.MoveDirection.Magnitude > 0.1
+        if want then
+            if not sprinting then
+                sprinting = true
+                baseSpeed = hum.WalkSpeed
+            end
+            hum.WalkSpeed = st.SprintSpeed
+        elseif sprinting then
+            sprinting = false
+            hum.WalkSpeed = baseSpeed
+        end
+    end)
+
+    autoCard:Toggle("Click-teleport (Ctrl + clique)", false, function(on) st.ClickTp = on end)
+    autoCard:Toggle("Anti-void (volta ao último chão seguro)", false, function(on)
+        st.AntiVoid = on
+        if not on then safeCF = nil end
+    end)
+    autoCard:Toggle("Anti-ragdoll (levanta sozinho)", false, function(on)
+        st.AntiRag = on
+        if not on then
+            local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+            if hum then
+                hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, true)
+                hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, true)
+            end
+            ragChar = nil
+        end
+    end)
+    autoCard:Toggle("Auto-pulo (segure Espaço)", false, function(on) st.AutoJump = on end)
+    autoCard:Toggle("Auto-sprint (segure Shift)", false, function(on) st.Sprint = on end)
+    autoCard:Slider("Velocidade do sprint", 18, 60, 24, function(v) st.SprintSpeed = v end)
+    autoCard:Note("Click-teleport usa o teleporte gradual. Anti-void só age a pé: ele guarda o último chão onde você pisou e volta para lá se cair no vazio. Anti-ragdoll cobre os estados de queda do Humanoid; ragdolls feitos por script do jogo com juntas próprias não são cobertos. Auto-pulo e auto-sprint dependem de teclado.")
+end)
+
+Settings.safe("Pânico e modo gravação", function()
+    local sub = P.Settings:SubTab("🚨 Pânico")
+    local card = sub:Card("Modo gravação e pânico", "🚨", 1)
+    local recording, panic, forcedHide, worldOff = false, false, false, true
+    local recSaved, panicSaved, hiddenSet = {}, {}, {}
+    local WORLD_LABELS = {"Fullbright", "Sem neblina", "Sem efeitos de tela", "Campo de visão personalizado", "Zoom livre"}
+    local KEEP = {"Som de clique", "Notificações", "Salvar e restaurar", "Modo gravação", "Pânico"}
+
+    local function matches(key, list)
+        for _, w in ipairs(list) do
+            if string.find(key, w, 1, true) then return true end
+        end
+        return false
+    end
+    local function hold(seconds)
+        Settings.cfgHold = (Settings.cfgHold or 0) + 1
+        task.delay(seconds, function() Settings.cfgHold = Settings.cfgHold - 1 end)
+    end
+
+    -- Esconde todas as ScreenGuis do menu (painel, ESP, círculo, neve, fogos) e lembra quais estavam visíveis.
+    local function sweepHide()
+        for _, root in ipairs({playerGui, guiRoot}) do
+            for _, g in ipairs(root:GetChildren()) do
+                if g:IsA("ScreenGui") and string.sub(g.Name, 1, 5) == "Kawan" and g.Enabled then
+                    hiddenSet[g] = true
+                    g.Enabled = false
+                end
+            end
+        end
+    end
+    local function setHidden(on)
+        Settings.recording = on
+        if on then
+            sweepHide()
+            task.spawn(function()
+                while Settings.recording and gui.Parent do
+                    task.wait(0.4)
+                    sweepHide()
+                end
+            end)
+        else
+            for g in pairs(hiddenSet) do
+                if g.Parent then g.Enabled = true end
+                hiddenSet[g] = nil
+            end
+        end
+    end
+
+    local function worldToggles(off)
+        hold(0.8)
+        if off then
+            recSaved = {}
+            for _, item in ipairs(Settings.cfgItems) do
+                if item.kind == "toggle" and matches(item.key, WORLD_LABELS) and item.get() then
+                    table.insert(recSaved, item)
+                    item.set(false)
+                end
+            end
+        else
+            for _, item in ipairs(recSaved) do item.set(true) end
+            recSaved = {}
+        end
+    end
+
+    card:Toggle("Modo gravação (esconde painel, ESP, círculo e brilho das caixas)", false, function(on)
+        recording = on
+        if on then
+            setHidden(true)
+            if worldOff then worldToggles(true) end
+        else
+            worldToggles(false)
+            if not panic then setHidden(false) end
+        end
+    end)
+    local recItem = Settings.cfgItems[#Settings.cfgItems]
+    recItem.noValue = true
+    if not recItem.keyEntry.key then
+        recItem.keyEntry.key = Enum.KeyCode.End
+        recItem.keyEntry.button.Text = "End"
+    end
+
+    card:Toggle("Pânico (desliga todas as opções e esconde tudo)", false, function(on)
+        panic = on
+        hold(0.8)
+        if on then
+            panicSaved = {}
+            for _, item in ipairs(Settings.cfgItems) do
+                if item.kind == "toggle" and not item.noValue and not matches(item.key, KEEP) and item.get() then
+                    table.insert(panicSaved, item)
+                    item.set(false)
+                end
+            end
+            if not recording then
+                forcedHide = true
+                setHidden(true)
+            end
+        else
+            for _, item in ipairs(panicSaved) do item.set(true) end
+            panicSaved = {}
+            if forcedHide then
+                forcedHide = false
+                if not recording then setHidden(false) end
+            end
+        end
+    end)
+    local panicItem = Settings.cfgItems[#Settings.cfgItems]
+    panicItem.noValue = true
+    if not panicItem.keyEntry.key then
+        panicItem.keyEntry.key = Enum.KeyCode.Delete
+        panicItem.keyEntry.button.Text = "Delete"
+    end
+
+    card:Toggle("Modo gravação também desliga visuais do mundo (fullbright, neblina, FOV, zoom)", true, function(on)
+        worldOff = on
+    end)
+    card:Note("Teclas padrão: End liga e desliga o modo gravação, Delete liga e desliga o pânico; dá para trocar no botão de tecla de cada opção. Modo gravação só esconde o que é desenhado pelo menu: painel, ESP, círculo de FOV, neve e chams. Pânico desliga todas as opções ligadas, esconde tudo e, ao desligar, religa exatamente o que estava ligado. Movimento da câmera do aimbot, hitbox e efeitos do jogo que continuarem ligados aparecem na gravação.")
+end)
+
+Settings.safe("Rage: kill aura, reach, spinbot, CFrame speed e auto-interagir", function()
+    local sub = P.Pvp:SubTab("☠️ Rage")
+    local atk = sub:Card("Ataque", "⚔️", 1)
+    local mov = sub:Card("Movimento e farm", "☠️", 2)
+    local R = {Aura = false, AuraRange = 12, AuraDelay = 150, AuraFace = true, Reach = false, ReachSize = 12,
+        Spin = false, SpinSpeed = 20, CfSpeed = false, CfValue = 20, AutoPrompt = false, PromptRange = 12, Filter = ""}
+
+    local function validEnemy(p)
+        if p == player then return false end
+        local ac = Settings.aimCfg
+        if ac and ac.Teamcheck and player.Team and p.Team == player.Team then return false end
+        if ac and ac.Friendcheck and Settings.isFriendCached and Settings.isFriendCached(p) then return false end
+        local hum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+        return hum ~= nil and hum.Health > 0
+    end
+
+    -- ===== Kill aura: usa a ferramenta equipada em quem estiver no alcance =====
+    local lastHit = 0
+    RunService.Heartbeat:Connect(function()
+        if not R.Aura then return end
+        local char = player.Character
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local tool = char and char:FindFirstChildOfClass("Tool")
+        if not root or not hum or hum.Health <= 0 or not tool then return end
+        local now = os.clock()
+        if now - lastHit < R.AuraDelay / 1000 then return end
+        local best, bestD
+        for _, p in ipairs(Players:GetPlayers()) do
+            if validEnemy(p) then
+                local r = p.Character:FindFirstChild("HumanoidRootPart")
+                if r then
+                    local d = (r.Position - root.Position).Magnitude
+                    if d <= R.AuraRange and (not bestD or d < bestD) then best, bestD = r, d end
+                end
+            end
+        end
+        if not best then return end
+        lastHit = now
+        if R.AuraFace then
+            root.CFrame = CFrame.lookAt(root.Position, Vector3.new(best.Position.X, root.Position.Y, best.Position.Z))
+        end
+        pcall(function() tool:Activate() end)
+    end)
+
+    -- ===== Reach: aumenta o Handle da arma equipada (golpes por Touched) =====
+    local reachOrig = setmetatable({}, {__mode = "k"})
+    local function restoreReach(handle)
+        local o = reachOrig[handle]
+        if o and handle.Parent then
+            handle.Size, handle.Transparency, handle.Massless, handle.CanCollide = o.Size, o.Transparency, o.Massless, o.CanCollide
+        end
+        reachOrig[handle] = nil
+    end
+    task.spawn(function()
+        while gui.Parent do
+            task.wait(0.2)
+            local char = player.Character
+            local tool = char and char:FindFirstChildOfClass("Tool")
+            local handle = tool and tool:FindFirstChild("Handle")
+            if handle and not handle:IsA("BasePart") then handle = nil end
+            for h in pairs(reachOrig) do
+                if h ~= handle or not R.Reach then restoreReach(h) end
+            end
+            if R.Reach and handle then
+                if not reachOrig[handle] then
+                    reachOrig[handle] = {Size = handle.Size, Transparency = handle.Transparency,
+                        Massless = handle.Massless, CanCollide = handle.CanCollide}
+                end
+                local s = R.ReachSize
+                handle.Size = Vector3.new(s, s, s)
+                handle.Transparency = 0.9
+                handle.Massless = true
+                handle.CanCollide = false
+            end
+        end
+    end)
+    gui.Destroying:Connect(function()
+        for h in pairs(reachOrig) do restoreReach(h) end
+    end)
+
+    -- ===== Spinbot e CFrame speed =====
+    local spinHum, spinAuto
+    RunService.Heartbeat:Connect(function(dt)
+        local char = player.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        if not hum or not root or hum.Health <= 0 then return end
+        if R.Spin and not hum.SeatPart then
+            if spinHum ~= hum then spinHum, spinAuto = hum, hum.AutoRotate end
+            hum.AutoRotate = false
+            root.CFrame = root.CFrame * CFrame.Angles(0, math.rad(R.SpinSpeed * 30 * dt), 0)
+        elseif spinHum == hum then
+            hum.AutoRotate = spinAuto
+            spinHum = nil
+        end
+        if R.CfSpeed and not hum.SeatPart and hum.MoveDirection.Magnitude > 0.1 then
+            root.CFrame = root.CFrame + hum.MoveDirection * (R.CfValue * dt)
+        end
+    end)
+
+    -- ===== Auto-interagir com ProximityPrompts por perto =====
+    local prompts, lastFire = {}, setmetatable({}, {__mode = "k"})
+    local scanned = false
+    local function track(d) if d:IsA("ProximityPrompt") then prompts[d] = true end end
+    workspace.DescendantAdded:Connect(track)
+    workspace.DescendantRemoving:Connect(function(d) prompts[d] = nil end)
+    local function promptPos(p)
+        local a = p.Parent
+        if not a then return nil end
+        if a:IsA("BasePart") then return a.Position end
+        if a:IsA("Attachment") then return a.WorldPosition end
+        if a:IsA("Model") then return a:GetPivot().Position end
+        return nil
+    end
+    task.spawn(function()
+        while gui.Parent do
+            task.wait(0.15)
+            if R.AutoPrompt then
+                if not scanned then
+                    scanned = true
+                    local n = 0
+                    for _, d in ipairs(workspace:GetDescendants()) do
+                        track(d)
+                        n += 1
+                        if n % 800 == 0 then task.wait() end
+                    end
+                end
+                local char = player.Character
+                local root = char and char:FindFirstChild("HumanoidRootPart")
+                if root then
+                    local filter = string.lower(R.Filter)
+                    local now = os.clock()
+                    for p in pairs(prompts) do
+                        if p.Parent and p.Enabled and (lastFire[p] or 0) + 0.8 < now then
+                            local pos = promptPos(p)
+                            if pos and (pos - root.Position).Magnitude <= math.min(R.PromptRange, p.MaxActivationDistance) then
+                                local text = string.lower(p.ActionText .. " " .. p.ObjectText .. " " .. p.Parent.Name)
+                                if filter == "" or string.find(text, filter, 1, true) then
+                                    lastFire[p] = now
+                                    if type(fireproximityprompt) == "function" then
+                                        pcall(fireproximityprompt, p)
+                                    else
+                                        task.spawn(function()
+                                            pcall(function()
+                                                p:InputHoldBegin()
+                                                task.wait(p.HoldDuration + 0.05)
+                                                p:InputHoldEnd()
+                                            end)
+                                        end)
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end)
+
+    atk:Toggle("Kill aura (usa a arma equipada em quem estiver perto)", false, function(on) R.Aura = on end)
+    atk:Slider("Alcance da kill aura (studs)", 5, 40, 12, function(v) R.AuraRange = v end)
+    atk:Slider("Atraso entre golpes (ms)", 50, 1000, 150, function(v) R.AuraDelay = v end)
+    atk:Toggle("Virar para o alvo ao golpear", true, function(on) R.AuraFace = on end)
+    atk:Toggle("Reach da arma (Handle maior)", false, function(on) R.Reach = on end)
+    atk:Slider("Tamanho do reach", 4, 40, 12, function(v) R.ReachSize = v end)
+    atk:Note("Kill aura chama Tool:Activate na arma equipada, então vale para armas e corpo a corpo que usam o clique da ferramenta. Reach só ajuda se o golpe for detectado por Touched no Handle. As duas respeitam Friend Check e Team Check da aba Mira.")
+
+    mov:Toggle("Spinbot (girar o personagem)", false, function(on) R.Spin = on end)
+    mov:Slider("Velocidade do giro", 1, 50, 20, function(v) R.SpinSpeed = v end)
+    mov:Toggle("CFrame speed (corre sem mexer no WalkSpeed)", false, function(on) R.CfSpeed = on end)
+    mov:Slider("Velocidade extra (studs/s)", 5, 100, 20, function(v) R.CfValue = v end)
+    mov:Toggle("Auto-interagir com prompts por perto", false, function(on) R.AutoPrompt = on end)
+    mov:Slider("Alcance da interação (studs)", 5, 30, 12, function(v) R.PromptRange = v end)
+    mov:TextBox("Filtro de interação (ação ou objeto):", "Vazio = todos os prompts", "", function(t) R.Filter = t end)
+    mov:Note("Spinbot gira o corpo a cada quadro; na primeira pessoa a câmera gira junto. CFrame speed soma deslocamento ao seu movimento e pode atravessar paredes finas. Auto-interagir dispara qualquer prompt no alcance, inclusive porta, carro e loja: use o filtro (por exemplo, coletar) para só pegar o que importa.")
+end)
+
+Settings.safe("Detector de staff: linha RGB até administradores", function()
+    local sub = P.Players:SubTab("🛡️ Staff")
+    local card = sub:Card("Detector de staff", "🛡️", 1)
+    local S = {On = true, UseGroup = true, MinRank = 100, Alert = true, Label = true, Thickness = 2, Manual = ""}
+    local KEYWORDS = {"staff", "admin", "adm", "moder", "mod", "suporte", "support", "dono", "owner", "ceo",
+        "gerente", "manager", "helper", "ajudante", "fundador", "founder", "diretor", "coordenador"}
+    local NAME_KEYS = {"cargo", "role", "rank", "staff", "admin", "adm", "permiss", "grupo"}
+    local groupId = (game.CreatorType == Enum.CreatorType.Group) and game.CreatorId or nil
+
+    local function hasKeyword(text)
+        text = string.lower(tostring(text or ""))
+        if text == "" then return false end
+        for _, kw in ipairs(KEYWORDS) do
+            if #kw <= 3 then
+                if string.find(text, "%f[%a]" .. kw .. "%f[%A]") then return true end
+            elseif string.find(text, kw, 1, true) then
+                return true
+            end
+        end
+        return false
+    end
+    local function nameLike(name)
+        name = string.lower(tostring(name))
+        for _, k in ipairs(NAME_KEYS) do
+            if string.find(name, k, 1, true) then return true end
+        end
+        return false
+    end
+    local function removeName(text, name)
+        name = string.lower(name)
+        if name == "" then return text end
+        local i, j = string.find(text, name, 1, true)
+        while i do
+            text = string.sub(text, 1, i - 1) .. " " .. string.sub(text, j + 1)
+            i, j = string.find(text, name, 1, true)
+        end
+        return text
+    end
+
+    -- Cargo no grupo dono do jogo (consulta assíncrona, guardada por 2 minutos)
+    local groupInfo = {}
+    local function fetchGroup(p)
+        if not groupId then return end
+        local g = groupInfo[p.UserId]
+        if g and os.clock() - g.t < 120 then return end
+        groupInfo[p.UserId] = {rank = g and g.rank or 0, role = g and g.role or "", t = os.clock()}
+        task.spawn(function()
+            local ok, rank = pcall(function() return p:GetRankInGroup(groupId) end)
+            local okr, role = pcall(function() return p:GetRoleInGroup(groupId) end)
+            groupInfo[p.UserId] = {rank = ok and rank or 0, role = okr and role or "", t = os.clock()}
+        end)
+    end
+
+    local function evaluate(p)
+        if p == player then return nil end
+        local low = string.lower(S.Manual or "")
+        for name in string.gmatch(low, "[^,;%s]+") do
+            if name == string.lower(p.Name) or name == string.lower(p.DisplayName) then return "lista manual" end
+        end
+        if S.UseGroup and groupId then
+            fetchGroup(p)
+            local g = groupInfo[p.UserId]
+            if g then
+                if g.rank > 0 and g.rank >= S.MinRank then
+                    return g.role ~= "" and g.role or ("rank " .. g.rank)
+                end
+                if g.role ~= "" and hasKeyword(g.role) then return g.role end
+            end
+        end
+        if p.Team and hasKeyword(p.Team.Name) then return "time " .. p.Team.Name end
+        for name, v in pairs(p:GetAttributes()) do
+            if nameLike(name) then
+                if type(v) == "string" and hasKeyword(v) then return v end
+                if v == true and (string.find(string.lower(name), "admin", 1, true) or string.find(string.lower(name), "staff", 1, true)) then
+                    return name
+                end
+            end
+        end
+        for _, c in ipairs(p:GetChildren()) do
+            if not (c:IsA("PlayerGui") or c:IsA("Backpack") or c:IsA("PlayerScripts")) then
+                local list = c:GetDescendants()
+                table.insert(list, c)
+                for _, d in ipairs(list) do
+                    if nameLike(d.Name) then
+                        if d:IsA("StringValue") and hasKeyword(d.Value) then return d.Value end
+                        if d:IsA("BoolValue") and d.Value
+                            and (string.find(string.lower(d.Name), "admin", 1, true) or string.find(string.lower(d.Name), "staff", 1, true)) then
+                            return d.Name
+                        end
+                    end
+                end
+            end
+        end
+        local char = p.Character
+        if char then
+            for _, d in ipairs(char:GetDescendants()) do
+                if d:IsA("TextLabel") and d.Text ~= "" and #d.Text < 48 and d:FindFirstAncestorOfClass("BillboardGui") then
+                    local t = removeName(removeName(string.lower(d.Text), p.Name), p.DisplayName)
+                    if hasKeyword(t) then return string.sub(d.Text, 1, 24) end
+                end
+            end
+        end
+        return nil
+    end
+
+    local staffList, announced = {}, {}
+    local listLbl = card:List()
+    listLbl.Text = "Nenhum staff detectado."
+    task.spawn(function()
+        while gui.Parent do
+            if S.On then
+                local newList = {}
+                for _, p in ipairs(Players:GetPlayers()) do
+                    local ok, why = pcall(evaluate, p)
+                    if ok and why then
+                        newList[p] = why
+                        if S.Alert and not announced[p] then
+                            announced[p] = true
+                            notify("⚠️ STAFF no servidor: " .. p.DisplayName .. " (" .. tostring(why) .. ")")
+                        end
+                    end
+                end
+                staffList = newList
+                local myRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+                local rows = {}
+                for p, why in pairs(staffList) do
+                    local r = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+                    local dist = (r and myRoot) and (math.floor((r.Position - myRoot.Position).Magnitude + 0.5) .. "m") or "—"
+                    table.insert(rows, "• " .. p.DisplayName .. "  (" .. tostring(why) .. ")  " .. dist)
+                end
+                listLbl.Text = #rows > 0 and (#rows .. " staff no servidor\n" .. table.concat(rows, "\n")) or "Nenhum staff detectado."
+            else
+                staffList = {}
+                listLbl.Text = "Detector desligado."
+            end
+            task.wait(2)
+        end
+    end)
+    Players.PlayerRemoving:Connect(function(p) announced[p] = nil end)
+
+    -- ===== Linha RGB do seu personagem até cada staff =====
+    local sg = new("ScreenGui", {Name = "KawanStaffRadar", ResetOnSpawn = false, IgnoreGuiInset = true,
+        DisplayOrder = 48, ZIndexBehavior = Enum.ZIndexBehavior.Sibling}, guiRoot)
+    gui.Destroying:Connect(function() sg:Destroy() end)
+    local objs = {}
+    local function makeObj()
+        local line = new("Frame", {BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Visible = false, ZIndex = 5}, sg)
+        new("UIStroke", {Color = Color3.new(0, 0, 0), Thickness = 1, Transparency = 0.35}, line)
+        local text = new("TextLabel", {BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 13,
+            TextStrokeColor3 = Color3.new(0, 0, 0), TextStrokeTransparency = 0.25, Size = UDim2.fromOffset(240, 18),
+            Visible = false, ZIndex = 6}, sg)
+        return {line = line, text = text}
+    end
+    local function dropObj(p)
+        local o = objs[p]
+        if o then o.line:Destroy() o.text:Destroy() objs[p] = nil end
+    end
+
+    RunService.RenderStepped:Connect(function()
+        local cam = workspace.CurrentCamera
+        if not S.On or not cam then
+            for p in pairs(objs) do dropObj(p) end
+            return
+        end
+        for p in pairs(objs) do
+            if not staffList[p] then dropObj(p) end
+        end
+        local view = cam.ViewportSize
+        local cx, cy = view.X / 2, view.Y / 2
+        local myRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+        local color = Color3.fromHSV((os.clock() * 0.45) % 1, 1, 1)
+        for p, why in pairs(staffList) do
+            local root = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+            local o = objs[p]
+            if root and myRoot then
+                if not o then o = makeObj() objs[p] = o end
+                -- início: seu personagem; se ele estiver fora da tela, usa a parte de baixo do centro
+                local a = cam:WorldToViewportPoint(myRoot.Position)
+                local ax, ay = a.X, a.Y
+                if a.Z <= 0 or ax < 0 or ax > view.X or ay < 0 or ay > view.Y then ax, ay = cx, view.Y * 0.85 end
+                -- fim: o staff; se estiver atrás ou fora da tela, a linha aponta para a borda certa
+                local b = cam:WorldToViewportPoint(root.Position)
+                local bx, by = b.X, b.Y
+                if b.Z < 0 then bx, by = view.X - bx, view.Y - by end
+                local outside = b.Z < 0 or bx < 12 or bx > view.X - 12 or by < 12 or by > view.Y - 12
+                if outside then
+                    local dx, dy = bx - cx, by - cy
+                    if dx == 0 and dy == 0 then dx = 1 end
+                    local sx = dx ~= 0 and (cx - 14) / math.abs(dx) or math.huge
+                    local sy = dy ~= 0 and (cy - 14) / math.abs(dy) or math.huge
+                    local s = math.min(sx, sy)
+                    bx, by = cx + dx * s, cy + dy * s
+                end
+                local dx, dy = bx - ax, by - ay
+                local len = math.sqrt(dx * dx + dy * dy)
+                o.line.Position = UDim2.fromOffset((ax + bx) / 2, (ay + by) / 2)
+                o.line.Size = UDim2.fromOffset(len, S.Thickness)
+                o.line.Rotation = math.deg(math.atan2(dy, dx))
+                o.line.BackgroundColor3 = color
+                o.line.Visible = len > 2
+                if S.Label then
+                    local dist = math.floor((root.Position - myRoot.Position).Magnitude + 0.5)
+                    o.text.Text = "⚠ STAFF  " .. p.DisplayName .. "  •  " .. tostring(why) .. "  •  " .. dist .. "m"
+                    o.text.TextColor3 = color
+                    o.text.AnchorPoint = Vector2.new(0.5, by < 40 and 0 or 1)
+                    o.text.Position = UDim2.fromOffset(math.clamp(bx, 125, view.X - 125), by + (by < 40 and 6 or -6))
+                    o.text.Visible = true
+                else
+                    o.text.Visible = false
+                end
+            elseif o then
+                o.line.Visible, o.text.Visible = false, false
+            end
+        end
+    end)
+
+    card:Toggle("Detector de staff (linha RGB até o administrador)", true, function(on) S.On = on end)
+    card:Toggle("Avisar quando um staff for detectado", true, function(on) S.Alert = on end)
+    card:Toggle("Mostrar nome, cargo e distância na linha", true, function(on) S.Label = on end)
+    card:Slider("Espessura da linha", 1, 6, 2, function(v) S.Thickness = v end)
+    card:Toggle("Detectar por cargo no grupo do jogo", true, function(on) S.UseGroup = on end)
+    card:Slider("Rank mínimo no grupo (staff)", 1, 255, 100, function(v) S.MinRank = v end)
+    card:TextBox("Staff manual (nomes separados por vírgula):", "Ex: JoaoAdm, Maria123", "", function(t) S.Manual = t end)
+    card:Button("Reavaliar todos agora", "REAVALIAR", function()
+        groupInfo = {}
+        announced = {}
+        notify("Reavaliando os jogadores do servidor")
+    end)
+    card:Note("Um jogador vira staff se: tiver o rank mínimo no grupo dono do jogo (ou um cargo com palavras como admin, staff, mod, suporte, dono), estiver num time com esse tipo de nome, tiver atributo ou valor de cargo com essas palavras, mostrar uma tag dessas sobre a cabeça, ou estiver na lista manual. A linha muda de cor sozinha e, se o staff estiver atrás de você, aponta para a borda da tela. Se nenhum staff aparecer, me diga como o cargo é mostrado no jogo (tag, time, grupo) que eu ajusto a regra.")
 end)
 
 Settings.safe("Início: ver coordenadas", function()
@@ -5067,6 +7165,7 @@ UIS.InputBegan:Connect(function(input, processed)
             entry.key = nil
             entry.button.Text = "—"
             waitingForKeybind = nil
+            Settings.cfgDirty()
             notify("Keybind removido")
             return
         elseif input.KeyCode ~= Enum.KeyCode.Unknown then
@@ -5083,6 +7182,7 @@ UIS.InputBegan:Connect(function(input, processed)
             entry.key = input.KeyCode
             entry.button.Text = input.KeyCode.Name
             waitingForKeybind = nil
+            Settings.cfgDirty()
             notify("Tecla definida: " .. input.KeyCode.Name)
             return
         end
@@ -5120,9 +7220,9 @@ RunService.Heartbeat:Connect(function()
 end)
 
 local access = new("Frame", {Name = "Access", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-    Size = UDim2.fromOffset(340, 232), BorderSizePixel = 0, ZIndex = 100}, gui)
+    Size = UDim2.fromOffset(360, 296), BorderSizePixel = 0, ZIndex = 100, ClipsDescendants = true}, gui)
 bg(access, "BackgroundColor3", "window")
-corner(access, 14)
+corner(access, 18)
 track(stroke(access, accent, 1.5, 0.35), "Color")
 local accScale = new("UIScale", {Scale = 0.9}, access)
 local accLine = new("Frame", {Size = UDim2.new(1, 0, 0, 2), BorderSizePixel = 0, BackgroundColor3 = Color3.new(1, 1, 1)}, access)
@@ -5134,32 +7234,31 @@ table.insert(accentHooks, function()
 end)
 setAccent(accent)
 
-label(access, {Size = UDim2.new(1, -30, 0, 30), Position = UDim2.fromOffset(15, 16), Text = "KAWAN MENU",
-    TextSize = 20, Font = Enum.Font.GothamBlack, TextXAlignment = Enum.TextXAlignment.Left})
-local accTag = label(access, {Size = UDim2.new(1, -30, 0, 16), Position = UDim2.fromOffset(15, 44),
-    Text = "ACESSO PREMIUM", TextSize = 11, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left})
+makeBrasiliaLogo(access, 140, 60, UDim2.new(0.5, 0, 0, 22))
+local accTag = label(access, {Size = UDim2.new(1, -30, 0, 16), Position = UDim2.fromOffset(15, 90),
+    Text = "A C E S S O   P R E M I U M", TextSize = 10, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Center})
 track(accTag, "TextColor3")
-label(access, {Size = UDim2.new(1, -30, 0, 18), Position = UDim2.fromOffset(15, 64),
+label(access, {Size = UDim2.new(1, -30, 0, 18), Position = UDim2.fromOffset(15, 110),
     Text = "Digite sua key para liberar o painel", TextColor3 = C.muted, TextSize = 11, Font = Enum.Font.Gotham,
-    TextXAlignment = Enum.TextXAlignment.Left})
+    TextXAlignment = Enum.TextXAlignment.Center})
 
-local keyInput = new("TextBox", {Size = UDim2.new(1, -40, 0, 40), Position = UDim2.fromOffset(20, 94), Text = "",
-    PlaceholderText = "KEY PREMIUM", PlaceholderColor3 = C.muted, TextColor3 = C.text, TextSize = 15,
+local keyInput = new("TextBox", {Size = UDim2.new(1, -48, 0, 42), Position = UDim2.fromOffset(24, 138), Text = "",
+    PlaceholderText = "COLE SUA KEY AQUI", PlaceholderColor3 = C.muted, TextColor3 = C.text, TextSize = 14,
     Font = Enum.Font.GothamBold, ClearTextOnFocus = false, BorderSizePixel = 0}, access)
 bg(keyInput, "BackgroundColor3", "inset")
-corner(keyInput, 8)
+corner(keyInput, 12)
 local keyStroke = stroke(keyInput, C.line, 1, 0.4)
 keyInput.Focused:Connect(function() tween(keyStroke, 0.12, {Color = accent, Transparency = 0}) end)
 keyInput.FocusLost:Connect(function() tween(keyStroke, 0.12, {Color = C.line, Transparency = 0.4}) end)
 
-local unlockBtn = new("TextButton", {Size = UDim2.new(1, -40, 0, 38), Position = UDim2.fromOffset(20, 146),
+local unlockBtn = new("TextButton", {Size = UDim2.new(1, -48, 0, 40), Position = UDim2.fromOffset(24, 192),
     Text = "DESBLOQUEAR", TextColor3 = C.window, TextSize = 12, Font = Enum.Font.GothamBold,
     AutoButtonColor = false, BorderSizePixel = 0}, access)
 track(unlockBtn, "BackgroundColor3")
-corner(unlockBtn, 8)
+corner(unlockBtn, 12)
 ripple(unlockBtn)
 
-local accStatus = label(access, {Size = UDim2.new(1, -30, 0, 22), Position = UDim2.fromOffset(15, 194),
+local accStatus = label(access, {Size = UDim2.new(1, -30, 0, 22), Position = UDim2.fromOffset(15, 244),
     Text = "ACESSO RESTRITO", TextColor3 = C.muted, TextSize = 10, Font = Enum.Font.GothamBold})
 
 local attempts, lockedUntil = 0, 0
@@ -5235,6 +7334,37 @@ task.spawn(function()
             notify("Sua key foi revogada ou expirou")
         end
     end
+end)
+
+
+
+-- Times do Sintonia RP: painel informativo na aba Início.
+-- A entrada no time continua sendo feita pela prefeitura/fluxo oficial do servidor.
+Settings.safe("Início: times do Sintonia RP", function()
+    local sub = P.Home:SubTab("🏙️ Times")
+    local card = sub:Card("Times disponíveis no Sintonia RP", "🏅", 1)
+
+    local teams = {
+        "Caminhoneiro — Nível 15",
+        "Mecânico — Nível 20",
+        "Médico — Nível 30",
+        "civil — Nível 1",
+        "Lixeiro — Nível 1",
+        "SintoniaFood — Nível 3",
+        "GCM — Nível 8",
+    }
+
+    local selectedTeam = teams[1]
+    card:Dropdown("Escolha um time para consultar:", teams, 1, function(value)
+        selectedTeam = value
+    end)
+
+    card:Button("Consultar time selecionado", "VER", function()
+        notify("Time escolhido: " .. selectedTeam)
+        notify("Para entrar ou trocar, use a prefeitura no próprio Sintonia RP.")
+    end)
+
+    card:Note("Os nomes e níveis são mantidos exatamente como enviados. Esta seção é informativa: não altera seu time, não ignora níveis e não envia solicitações ao servidor.")
 end)
 
 selectPage(P.Home)
