@@ -2353,6 +2353,23 @@ do
                             or string.find(n, "drown", 1, true) or string.find(n, "afog", 1, true) then
                             return
                         end
+                        -- remote de dano com só números/texto (sem alvo, posição ou direção) é o jogo
+                        -- reportando dano em você; os de ataque sempre levam um alvo ou uma posição
+                        if string.find(n, "damage", 1, true) or string.find(n, "dano", 1, true)
+                            or string.find(n, "hurt", 1, true) then
+                            local selfReport = true
+                            local char = player.Character
+                            for i = 1, select("#", ...) do
+                                local a = select(i, ...)
+                                local t = typeof(a)
+                                if t == "Vector3" or t == "CFrame" or t == "Ray"
+                                    or (t == "Instance" and not (char and (a == char or a:IsDescendantOf(char)))) then
+                                    selfReport = false
+                                    break
+                                end
+                            end
+                            if selfReport then return end
+                        end
                     end
                 end
                 return oldNamecall(self, ...)
@@ -2470,20 +2487,110 @@ do
     end)
     end
 
+    local scanCustomHealth
     do
-    -- Vida infinita (cliente): trava a vida do Humanoid no máximo
-    local healthConn
+    -- Vida infinita (cliente): trava a vida do Humanoid e os valores de vida que o próprio jogo
+    -- guarda no personagem ou no jogador (NumberValue, IntValue e atributos chamados health, hp, vida...).
+    local healthConn, diedConn
+    local HEALTH_SET = {health = true, hp = true, vida = true, life = true, saude = true, ["saúde"] = true,
+        currenthealth = true, curhealth = true, currenthp = true, curhp = true, playerhealth = true, vidaatual = true}
+    local function isHealthName(name)
+        local n = string.gsub(string.lower(name), "[%s_%-]", "")
+        return HEALTH_SET[n] == true
+    end
+    local valMax = setmetatable({}, {__mode = "k"})
+    local valConns = setmetatable({}, {__mode = "k"})
+    local attrMax = setmetatable({}, {__mode = "k"})
+    local attrConns = setmetatable({}, {__mode = "k"})
+
+    local function lockValue(d)
+        if valConns[d] then
+            if d.Value < valMax[d] then d.Value = valMax[d] end
+            return
+        end
+        valMax[d] = d.Value
+        valConns[d] = d:GetPropertyChangedSignal("Value"):Connect(function()
+            if not combatExtra.InfHealth then return end
+            if d.Value > valMax[d] then valMax[d] = d.Value
+            elseif d.Value < valMax[d] then d.Value = valMax[d] end
+        end)
+    end
+    local function lockAttr(inst, attr, value)
+        local saved = attrMax[inst]
+        if not saved then saved = {} attrMax[inst] = saved end
+        if saved[attr] ~= nil then
+            if value < saved[attr] then inst:SetAttribute(attr, saved[attr]) end
+            return
+        end
+        saved[attr] = value
+        local conns = attrConns[inst]
+        if not conns then conns = {} attrConns[inst] = conns end
+        conns[attr] = inst:GetAttributeChangedSignal(attr):Connect(function()
+            if not combatExtra.InfHealth then return end
+            local v = inst:GetAttribute(attr)
+            if type(v) ~= "number" then return end
+            if v > saved[attr] then saved[attr] = v
+            elseif v < saved[attr] then inst:SetAttribute(attr, saved[attr]) end
+        end)
+    end
+
+    -- Retorna quantos valores de vida do jogo foram encontrados e travados.
+    scanCustomHealth = function()
+        local holders = {}
+        if player.Character then table.insert(holders, player.Character) end
+        for _, c in ipairs(player:GetChildren()) do
+            if not c:IsA("PlayerGui") and not c:IsA("Backpack") and not c:IsA("PlayerScripts") then
+                table.insert(holders, c)
+            end
+        end
+        local count = 0
+        for _, holder in ipairs(holders) do
+            local list = holder:GetDescendants()
+            table.insert(list, holder)
+            for _, d in ipairs(list) do
+                if (d:IsA("IntValue") or d:IsA("NumberValue")) and isHealthName(d.Name) then
+                    lockValue(d)
+                    count += 1
+                end
+                if not d:IsA("BasePart") then
+                    for attr, v in pairs(d:GetAttributes()) do
+                        if type(v) == "number" and isHealthName(attr) then
+                            lockAttr(d, attr, v)
+                            count += 1
+                        end
+                    end
+                end
+            end
+        end
+        return count
+    end
+
     local function bindHealth(char)
         if healthConn then healthConn:Disconnect() healthConn = nil end
+        if diedConn then diedConn:Disconnect() diedConn = nil end
         local hum = char and char:WaitForChild("Humanoid", 5)
         if not hum then return end
         healthConn = hum.HealthChanged:Connect(function(h)
             if combatExtra.InfHealth and h > 0 and h < hum.MaxHealth then hum.Health = hum.MaxHealth end
         end)
+        diedConn = hum.Died:Connect(function()
+            if combatExtra.InfHealth then
+                notify("Você morreu com a vida infinita ligada: neste jogo o servidor controla a vida e o dano")
+            end
+        end)
     end
     task.spawn(bindHealth, player.Character)
     player.CharacterAdded:Connect(function(c) task.spawn(bindHealth, c) end)
-    gui.Destroying:Connect(function() if healthConn then healthConn:Disconnect() end end)
+    task.spawn(function()
+        while gui.Parent do
+            task.wait(0.5)
+            if combatExtra.InfHealth then pcall(scanCustomHealth) end
+        end
+    end)
+    gui.Destroying:Connect(function()
+        if healthConn then healthConn:Disconnect() end
+        if diedConn then diedConn:Disconnect() end
+    end)
     end
 
     local extraCard = aimSub:Card("🛡️ Sobrevivência e munição", "🛡️", 1)
@@ -2492,8 +2599,30 @@ do
         local char = player.Character
         local hum = char and char:FindFirstChildOfClass("Humanoid")
         if on and hum and hum.Health > 0 then hum.Health = hum.MaxHealth end
-        notify(on and "Vida infinita ativada" or "Vida infinita desativada")
+        if not on then notify("Vida infinita desativada") return end
+        local ok, n = pcall(scanCustomHealth)
+        n = ok and n or 0
+        notify(n > 0 and string.format("Vida infinita ativada • %d valor(es) de vida do jogo travado(s)", n)
+            or "Vida infinita ativada • só a vida do Humanoid foi travada; se o servidor calcula o dano, você ainda pode morrer")
     end)
+    do
+        local autoHeal = {On = false, Rate = 10}
+        local healConn = RunService.Heartbeat:Connect(function(dt)
+            if not autoHeal.On then return end
+            local char = player.Character
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            if hum and hum.Health > 0 and hum.Health < hum.MaxHealth then
+                hum.Health = math.min(hum.MaxHealth, hum.Health + autoHeal.Rate * dt)
+            end
+        end)
+        gui.Destroying:Connect(function() healConn:Disconnect() end)
+        extraCard:Toggle("Cura automática (cliente)", false, function(on)
+            autoHeal.On = on
+            notify(on and "Cura automática ativada • se o servidor controla a vida, a cura pode não valer"
+                or "Cura automática desativada")
+        end)
+        extraCard:Slider("Cura por segundo (vida)", 1, 100, 10, function(v) autoHeal.Rate = v end)
+    end
     extraCard:Toggle("Munição infinita (cliente)", false, function(on)
         combatExtra.InfAmmo = on
         notify(on and "Munição infinita ativada" or "Munição infinita desativada")
@@ -3437,7 +3566,7 @@ do
     local getMoveCharacter
     local supermanEnabled, supermanConn = false, nil
     local supermanVelocity, supermanGyro = nil, nil
-    local supermanSpeed = 75
+    local supermanCfg = {Speed = 35, Vert = 25, Response = 6, Upright = false}
     local function stopSuperman()
         supermanEnabled = false
         MobilePad.Hide()
@@ -3462,7 +3591,8 @@ do
         supermanGyro.P = 12000
         supermanGyro.D = 700
         supermanGyro.Parent = root
-        supermanConn = RunService.RenderStepped:Connect(function()
+        local current = Vector3.zero
+        supermanConn = RunService.RenderStepped:Connect(function(dt)
             local _, currentHum, currentRoot = getMoveCharacter()
             local cam = workspace.CurrentCamera
             if not supermanEnabled or not currentHum or not currentRoot or currentHum.Health <= 0 or not cam then
@@ -3472,10 +3602,17 @@ do
             local forward = ((UIS:IsKeyDown(Enum.KeyCode.W) or MobilePad.Down("forward")) and 1 or 0) - ((UIS:IsKeyDown(Enum.KeyCode.S) or MobilePad.Down("back")) and 1 or 0)
             local side = ((UIS:IsKeyDown(Enum.KeyCode.D) or MobilePad.Down("right")) and 1 or 0) - ((UIS:IsKeyDown(Enum.KeyCode.A) or MobilePad.Down("left")) and 1 or 0)
             local vertical = ((UIS:IsKeyDown(Enum.KeyCode.Space) or MobilePad.Down("up")) and 1 or 0) - ((UIS:IsKeyDown(Enum.KeyCode.LeftControl) or UIS:IsKeyDown(Enum.KeyCode.C) or MobilePad.Down("down")) and 1 or 0)
-            local direction = cam.CFrame.LookVector * forward + cam.CFrame.RightVector * side + Vector3.new(0, vertical, 0)
+            local direction = cam.CFrame.LookVector * forward + cam.CFrame.RightVector * side
             if direction.Magnitude > 1 then direction = direction.Unit end
-            supermanVelocity.Velocity = direction * supermanSpeed
-            supermanGyro.CFrame = CFrame.lookAt(currentRoot.Position, currentRoot.Position + cam.CFrame.LookVector)
+            local target = direction * supermanCfg.Speed + Vector3.new(0, vertical * supermanCfg.Vert, 0)
+            current = current:Lerp(target, 1 - math.exp(-dt * supermanCfg.Response))
+            supermanVelocity.Velocity = current
+            local look = cam.CFrame.LookVector
+            if supermanCfg.Upright then
+                look = Vector3.new(look.X, 0, look.Z)
+                if look.Magnitude < 1e-3 then look = currentRoot.CFrame.LookVector end
+            end
+            supermanGyro.CFrame = CFrame.lookAt(currentRoot.Position, currentRoot.Position + look)
         end)
         notify(UIS.TouchEnabled and not UIS.KeyboardEnabled and "Superman ativado • use os botões na tela" or "Modo Superman ativado • W/A/S/D, Espaço sobe, Ctrl desce")
     end
@@ -3880,10 +4017,12 @@ do
     supermanCard:Toggle("Voar como Superman", false, function(on)
         if on then startSuperman() else stopSuperman(); notify("Modo Superman desativado") end
     end)
-    supermanCard:Slider("Velocidade do voo", 25, 140, supermanSpeed, function(value)
-        supermanSpeed = value
-    end)
-    supermanCard:Note("Voo livre do personagem com direção da câmera. Use Espaço para subir e Ctrl para descer.")
+    supermanCard:Slider("Velocidade do voo", 5, 140, supermanCfg.Speed, function(value) supermanCfg.Speed = value end)
+    supermanCard:Slider("Velocidade vertical (subir e descer)", 5, 100, supermanCfg.Vert, function(value) supermanCfg.Vert = value end)
+    supermanCard:Slider("Resposta (baixo = suave, alto = seco)", 1, 20, supermanCfg.Response, function(value) supermanCfg.Response = value end)
+    supermanCard:Dropdown("Postura do corpo:", {"Superman (inclina para a câmera)", "Em pé (só gira para os lados)"}, 1,
+        function(_, i) supermanCfg.Upright = (i == 2) end)
+    supermanCard:Note("Voo livre do personagem com direção da câmera. Espaço sobe, Ctrl ou C desce. A velocidade horizontal e a vertical são separadas, a resposta controla o quanto o voo acelera e freia aos poucos, e a postura define se o corpo inclina como o Superman ou fica em pé.")
 
     local vehicleExtraCard = sub:Card("Extras do veículo", "🏎️", 1)
     local nearbyVehicleCard = sub:Card("Carros próximos", "🚘", 2)
@@ -4962,6 +5101,7 @@ do
         local _, hum = currentCharacter()
         if hum then hum.PlatformStand = false end
     end
+    local flyCfg = {Speed = 30, Vert = 20, Smooth = true}
     local function startFly()
         local char, hum, root = currentCharacter()
         if not char or not hum or not root then notify("Personagem indisponível") return end
@@ -4973,18 +5113,27 @@ do
             Velocity = Vector3.zero}, root)
         flyBG = new("BodyGyro", {Name = "KawanFlyGyro", MaxTorque = Vector3.new(1e5, 1e5, 1e5),
             P = 1e4, CFrame = workspace.CurrentCamera.CFrame}, root)
-        flyConn = RunService.RenderStepped:Connect(function()
+        local current = Vector3.zero
+        flyConn = RunService.RenderStepped:Connect(function(dt)
             if not flyOn or not root.Parent then stopFly() return end
             local cam = workspace.CurrentCamera
             if not cam then return end
-            local direction = Vector3.zero
-            if UIS:IsKeyDown(Enum.KeyCode.W) or MobilePad.Down("forward") then direction += cam.CFrame.LookVector end
-            if UIS:IsKeyDown(Enum.KeyCode.S) or MobilePad.Down("back") then direction -= cam.CFrame.LookVector end
-            if UIS:IsKeyDown(Enum.KeyCode.D) or MobilePad.Down("right") then direction += cam.CFrame.RightVector end
-            if UIS:IsKeyDown(Enum.KeyCode.A) or MobilePad.Down("left") then direction -= cam.CFrame.RightVector end
-            if UIS:IsKeyDown(Enum.KeyCode.Space) or MobilePad.Down("up") then direction += Vector3.yAxis end
-            if UIS:IsKeyDown(Enum.KeyCode.LeftControl) or MobilePad.Down("down") then direction -= Vector3.yAxis end
-            flyBV.Velocity = direction.Magnitude > 0 and direction.Unit * 55 or Vector3.zero
+            local move = Vector3.zero
+            if UIS:IsKeyDown(Enum.KeyCode.W) or MobilePad.Down("forward") then move += cam.CFrame.LookVector end
+            if UIS:IsKeyDown(Enum.KeyCode.S) or MobilePad.Down("back") then move -= cam.CFrame.LookVector end
+            if UIS:IsKeyDown(Enum.KeyCode.D) or MobilePad.Down("right") then move += cam.CFrame.RightVector end
+            if UIS:IsKeyDown(Enum.KeyCode.A) or MobilePad.Down("left") then move -= cam.CFrame.RightVector end
+            local vert = 0
+            if UIS:IsKeyDown(Enum.KeyCode.Space) or MobilePad.Down("up") then vert += 1 end
+            if UIS:IsKeyDown(Enum.KeyCode.LeftControl) or MobilePad.Down("down") then vert -= 1 end
+            local target = (move.Magnitude > 0 and move.Unit * flyCfg.Speed or Vector3.zero)
+                + Vector3.yAxis * (vert * flyCfg.Vert)
+            if flyCfg.Smooth then
+                current = current:Lerp(target, 1 - math.exp(-dt * 7))
+            else
+                current = target
+            end
+            flyBV.Velocity = current
             flyBG.CFrame = cam.CFrame
         end)
         notify(UIS.TouchEnabled and not UIS.KeyboardEnabled and "Voo ativado • use os botões na tela" or "Voo ativado • WASD, Espaço e Ctrl")
@@ -4999,6 +5148,40 @@ do
     end)
     moveCard:Toggle("Voo", false, function(on)
         if on then startFly() else stopFly() notify("Voo desativado") end
+    end)
+    moveCard:Slider("Velocidade do voo", 5, 150, 30, function(v) flyCfg.Speed = v end)
+    moveCard:Slider("Velocidade vertical do voo", 5, 100, 20, function(v) flyCfg.Vert = v end)
+    moveCard:Toggle("Voo suave (acelera e freia aos poucos)", true, function(on) flyCfg.Smooth = on end)
+    -- Nadar no ar: força o estado de nado e zera a gravidade local; sentado num veículo, a gravidade volta.
+    local airSwim = {conn = nil, gravity = nil}
+    function airSwim.stop()
+        if airSwim.conn then airSwim.conn:Disconnect() airSwim.conn = nil end
+        if airSwim.gravity then workspace.Gravity = airSwim.gravity airSwim.gravity = nil end
+        local _, hum = currentCharacter()
+        if hum and hum.Health > 0 and not hum.SeatPart then
+            pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+        end
+    end
+    function airSwim.start()
+        airSwim.stop()
+        local normal = workspace.Gravity
+        airSwim.gravity = normal
+        airSwim.conn = RunService.Heartbeat:Connect(function()
+            local _, hum = currentCharacter()
+            if not hum or hum.Health <= 0 then return end
+            if hum.SeatPart then
+                if workspace.Gravity ~= normal then workspace.Gravity = normal end
+                return
+            end
+            if workspace.Gravity ~= 0 then workspace.Gravity = 0 end
+            if hum:GetState() ~= Enum.HumanoidStateType.Swimming then
+                pcall(function() hum:ChangeState(Enum.HumanoidStateType.Swimming) end)
+            end
+        end)
+        notify("Nadar no ar ativado • movimento 3D na direção da câmera")
+    end
+    moveCard:Toggle("Nadar no ar", false, function(on)
+        if on then airSwim.start() else airSwim.stop() notify("Nadar no ar desativado") end
     end)
     moveCard:Toggle("Noclip", false, function(on)
         noclipOn = on
@@ -5235,6 +5418,7 @@ do
 
     moveCard:Button("Restaurar movimento", "RESETAR", function()
         stopFly()
+        airSwim.stop()
         noclipOn = false
         if noclipConn then noclipConn:Disconnect() noclipConn = nil end
         local char, hum = currentCharacter()
@@ -5252,6 +5436,7 @@ do
     end)
     gui.Destroying:Connect(function()
         stopFly()
+        airSwim.stop()
         if noclipConn then noclipConn:Disconnect() noclipConn = nil end
     end)
 
@@ -6695,6 +6880,270 @@ Settings.safe("Rage: kill aura, reach, spinbot, CFrame speed e auto-interagir", 
     ext:Note("Triggerbot usa Tool:Activate na arma equipada e respeita Friend Check e Team Check da aba Mira. Orbitar / grudar teleporta seu personagem em volta do inimigo mais próximo dentro do alcance, então combina com a kill aura; desligue para voltar ao normal. Anti-aim vira o corpo em relação à câmera a cada quadro e fica pausado com Spinbot ou grude ligados.")
     carPull:Note("Leva todo carro com VehicleSeat no alcance para o centro: o alvo da órbita (Início > Novas > Extras de rage) ou você, se não houver alvo. A velocidade do anel usa a velocidade da órbita. Seu próprio carro é ignorado. Só aparece para os outros se o seu cliente tiver ownership da física do carro.")
     carThrow:Note("Pegar leva o veículo mais próximo (até 400 studs) para cima da sua cabeça e Arremessar o lança pela direção escolhida; a direção da câmera funciona em terceira pessoa. Só aparece para os outros se o seu cliente tiver ownership da física do carro.")
+
+    -- ===== Acesso ao veículo: teleporte até o carro mais próximo, trancar e destrancar =====
+    local carAccess = carSub:Card("🚪 Acesso ao veículo", "🚪", 1)
+    local ACCESS = {SitOnTp = true, Range = 500, LockRange = 25}
+
+    local function isDriveSeat(seat)
+        if seat:IsA("VehicleSeat") then return true end
+        if seat:IsA("Seat") then
+            local n = string.lower(seat.Name)
+            return string.find(n, "drive", 1, true) ~= nil or string.find(n, "motorista", 1, true) ~= nil
+        end
+        return false
+    end
+
+    -- Banco de motorista mais próximo dentro do alcance (ignora o banco em que você já está).
+    local function nearestDriveSeat(maxRange)
+        local char = player.Character
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if not root then return nil end
+        local bestSeat, bestDist
+        for _, obj in ipairs(workspace:GetDescendants()) do
+            if (obj:IsA("VehicleSeat") or obj:IsA("Seat")) and isDriveSeat(obj)
+                and obj ~= (hum and hum.SeatPart) and not obj:IsDescendantOf(char) then
+                local d = (obj.Position - root.Position).Magnitude
+                if d <= maxRange and (not bestDist or d < bestDist) then
+                    bestSeat, bestDist = obj, d
+                end
+            end
+        end
+        return bestSeat, bestDist
+    end
+
+    -- Tranca = desativa os bancos e liga atributos/valores de "lock"; destranca faz o inverso.
+    local function applyVehicleLock(seat, locked)
+        local model = seat:FindFirstAncestorWhichIsA("Model") or seat.Parent
+        local changed = 0
+        local function wanted(name)
+            local n = string.lower(name)
+            if not string.find(n, "lock", 1, true) then return nil end
+            if string.find(n, "unlock", 1, true) then return not locked end
+            return locked
+        end
+        local function handle(inst)
+            if inst:IsA("Seat") or inst:IsA("VehicleSeat") then
+                if not (locked and inst.Occupant) then
+                    inst.Disabled = locked
+                    changed += 1
+                end
+            end
+            for name, v in pairs(inst:GetAttributes()) do
+                if type(v) == "boolean" then
+                    local want = wanted(name)
+                    if want ~= nil and v ~= want then
+                        inst:SetAttribute(name, want)
+                        changed += 1
+                    end
+                end
+            end
+            if inst:IsA("BoolValue") then
+                local want = wanted(inst.Name)
+                if want ~= nil and inst.Value ~= want then
+                    inst.Value = want
+                    changed += 1
+                end
+            end
+        end
+        handle(model)
+        for _, d in ipairs(model:GetDescendants()) do handle(d) end
+        return changed, model
+    end
+
+    carAccess:Button("Teleportar até o carro mais próximo", "TELEPORTAR", function()
+        local char = player.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        if not hum or not root then notify("Personagem ainda não carregou") return end
+        local seat, dist = nearestDriveSeat(ACCESS.Range)
+        if not seat then
+            notify(string.format("Nenhum veículo em até %d studs", ACCESS.Range))
+            return
+        end
+        root.AssemblyLinearVelocity = Vector3.zero
+        root.CFrame = seat.CFrame * CFrame.new(0, seat.Size.Y / 2 + 2.5, 0)
+        if ACCESS.SitOnTp and not seat.Disabled then hum.Sit = true end
+        local model = seat:FindFirstAncestorWhichIsA("Model")
+        notify(string.format("Teleportado até %s (%.0f studs)", model and model.Name or seat.Name, dist))
+    end)
+    carAccess:Toggle("Sentar no banco ao chegar", true, function(on) ACCESS.SitOnTp = on end)
+    carAccess:Slider("Alcance da busca de carro (studs)", 50, 3000, 500, function(v) ACCESS.Range = v end)
+    carAccess:Button("Destrancar carro mais próximo", "DESTRANCAR", function()
+        local seat = nearestDriveSeat(ACCESS.LockRange)
+        if not seat then notify(string.format("Nenhum carro em até %d studs", ACCESS.LockRange)) return end
+        local n, model = applyVehicleLock(seat, false)
+        notify(string.format("%s destrancado • %d ajuste(s)", model.Name, n))
+    end)
+    carAccess:Button("Trancar carro mais próximo", "TRANCAR", function()
+        local seat = nearestDriveSeat(ACCESS.LockRange)
+        if not seat then notify(string.format("Nenhum carro em até %d studs", ACCESS.LockRange)) return end
+        local n, model = applyVehicleLock(seat, true)
+        notify(string.format("%s trancado • %d ajuste(s)", model.Name, n))
+    end)
+    carAccess:Slider("Alcance para trancar e destrancar (studs)", 5, 100, 25, function(v) ACCESS.LockRange = v end)
+    carAccess:Note("Teleportar leva só o seu personagem até o banco do motorista do carro mais próximo. Destrancar e trancar liga ou desliga os bancos e os valores de lock do veículo (atributos e BoolValue com \"lock\" no nome). É uma mudança local: se o jogo guarda a tranca no servidor, ela pode ser revertida. Trancar não mexe em banco ocupado.")
+end)
+
+Settings.safe("Armas: recarga rápida e tiro rápido", function()
+    local sub = P.Pvp:SubTab("🔫 Armas")
+    local card = sub:Card("⚡ Cadência e recarga", "⚡", 1)
+    local W = {Reload = false, Fire = false, ReloadMul = 4, FireMul = 3}
+
+    -- Procura nas armas (Tool) valores de recarga e cadência: atributos, NumberValue/IntValue e
+    -- tabelas de ModuleScript dentro da própria arma. Guarda o original para restaurar ao desligar.
+    local FIRE_HINTS = {"firerate", "fire_rate", "rateoffire", "rof", "rpm", "roundsperminute",
+        "cooldown", "firedelay", "shootdelay", "shotdelay", "timebetween", "interval", "delay"}
+
+    local function classify(name, value)
+        if type(value) ~= "number" or value <= 0 then return nil end
+        local n = string.lower(name)
+        if string.find(n, "reload", 1, true) then
+            if string.find(n, "speed", 1, true) or string.find(n, "rate", 1, true) then return "reload", "mul" end
+            return "reload", "div"
+        end
+        for _, hint in ipairs(FIRE_HINTS) do
+            if string.find(n, hint, 1, true) then
+                if hint == "rpm" or hint == "roundsperminute" then return "fire", "mul" end
+                local isRate = hint == "firerate" or hint == "fire_rate" or hint == "rateoffire" or hint == "rof"
+                if isRate and value >= 20 then return "fire", "mul" end
+                return "fire", "div"
+            end
+        end
+        return nil
+    end
+
+    local entries = {}
+    local seen = setmetatable({}, {__mode = "k"})
+
+    local function register(container, key, setter, value, isInt)
+        local cat, mode = classify(key, value)
+        if not cat then return end
+        seen[container] = seen[container] or {}
+        if seen[container][key] then return end
+        seen[container][key] = true
+        table.insert(entries, {cat = cat, mode = mode, orig = value, set = setter, int = isInt, container = container})
+    end
+
+    local function scanTable(t, depth, visited)
+        if depth > 3 or visited[t] then return end
+        visited[t] = true
+        for k, v in pairs(t) do
+            if type(k) == "string" then
+                if type(v) == "number" then
+                    register(t, k, function(x) t[k] = x end, v, false)
+                elseif type(v) == "table" then
+                    scanTable(v, depth + 1, visited)
+                end
+            end
+        end
+    end
+
+    local function scanInstance(root)
+        local list = root:GetDescendants()
+        table.insert(list, root)
+        for _, inst in ipairs(list) do
+            for name, v in pairs(inst:GetAttributes()) do
+                register(inst, "@" .. name, function(x) inst:SetAttribute(name, x) end, v, false)
+            end
+            if inst:IsA("NumberValue") or inst:IsA("IntValue") then
+                register(inst, "Value:" .. inst.Name, function(x) inst.Value = x end, inst.Value, inst:IsA("IntValue"))
+            elseif inst:IsA("ModuleScript") then
+                local ok, mod = pcall(require, inst)
+                if ok and type(mod) == "table" then
+                    scanTable(mod, 1, setmetatable({}, {__mode = "k"}))
+                end
+            end
+        end
+    end
+
+    local scanned = setmetatable({}, {__mode = "k"})
+    local function scanTools()
+        local function check(parent)
+            if not parent then return end
+            for _, c in ipairs(parent:GetChildren()) do
+                if c:IsA("Tool") then
+                    local n = #c:GetDescendants()
+                    if scanned[c] ~= n then
+                        scanned[c] = n
+                        scanInstance(c)
+                    end
+                end
+            end
+        end
+        check(player.Character)
+        check(player:FindFirstChildOfClass("Backpack"))
+    end
+
+    local function targetValue(e)
+        local on = (e.cat == "reload" and W.Reload) or (e.cat == "fire" and W.Fire)
+        if not on then return e.orig end
+        local mul = e.cat == "reload" and W.ReloadMul or W.FireMul
+        local v
+        if e.mode == "div" then v = math.max(e.orig / mul, 0.01) else v = e.orig * mul end
+        if e.int then v = math.max(math.floor(v + 0.5), 0) end
+        return v
+    end
+
+    local function applyAll()
+        for i = #entries, 1, -1 do
+            local e = entries[i]
+            local gone = typeof(e.container) == "Instance" and not e.container:IsDescendantOf(game)
+            if gone or not pcall(function() e.set(targetValue(e)) end) then
+                table.remove(entries, i)
+            end
+        end
+    end
+
+    local function countCat(cat)
+        local n = 0
+        for _, e in ipairs(entries) do if e.cat == cat then n += 1 end end
+        return n
+    end
+
+    local acc = 0
+    local conn = RunService.Heartbeat:Connect(function(dt)
+        acc += dt
+        if acc < 1 then return end
+        acc = 0
+        if not (W.Reload or W.Fire) then return end
+        scanTools()
+        applyAll()
+    end)
+    gui.Destroying:Connect(function()
+        W.Reload, W.Fire = false, false
+        applyAll()
+        conn:Disconnect()
+    end)
+
+    card:Toggle("Recarga rápida", false, function(on)
+        W.Reload = on
+        scanTools()
+        applyAll()
+        if not on then notify("Recarga rápida desligada") return end
+        local n = countCat("reload")
+        notify(n > 0 and string.format("Recarga rápida ativada • %d valor(es) ajustado(s)", n)
+            or "Nenhum valor de recarga encontrado nas armas; este jogo provavelmente guarda isso fora da arma")
+    end)
+    card:Slider("Velocidade da recarga (x)", 2, 20, 4, function(v)
+        W.ReloadMul = v
+        if W.Reload then applyAll() end
+    end)
+    card:Toggle("Tiro rápido", false, function(on)
+        W.Fire = on
+        scanTools()
+        applyAll()
+        if not on then notify("Tiro rápido desligado") return end
+        local n = countCat("fire")
+        notify(n > 0 and string.format("Tiro rápido ativado • %d valor(es) ajustado(s)", n)
+            or "Nenhum valor de cadência encontrado nas armas; este jogo provavelmente guarda isso fora da arma")
+    end)
+    card:Slider("Velocidade do tiro (x)", 2, 10, 3, function(v)
+        W.FireMul = v
+        if W.Fire then applyAll() end
+    end)
+    card:Note("Lê os valores de recarga e cadência das armas na mão e na mochila (atributos, NumberValue/IntValue e tabelas de ModuleScript dentro da própria arma) e acelera pelo multiplicador. Ao desligar, os valores originais voltam. Só funciona quando o jogo confia no cliente para esses tempos; se a arma ignora, o servidor controla a cadência. Armas novas são lidas sozinhas em até 1 segundo.")
 end)
 
 Settings.safe("Detector de staff: linha RGB até administradores", function()
